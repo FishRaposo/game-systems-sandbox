@@ -3,256 +3,232 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178c6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-tested-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-55_passing-6e9f18?logo=vitest&logoColor=white)
+![Pytest](https://img.shields.io/badge/Pytest-84_passing-0a9edc?logo=pytest&logoColor=white)
 
-## A TypeScript + Python hybrid sandbox for simulating, testing, and balancing core RPG game mechanics — combat rounds, loot drops, XP curves, and Monte Carlo battle analysis.
+## A TypeScript + Python hybrid sandbox for simulating, testing, and balancing core RPG game systems — seeded combat, weighted loot, XP curves, Monte Carlo battle analysis, virtual-economy inflation, and A/B balance comparison.
 
 ---
 
 ## Why This Exists
 
-Game balance is an empirical problem. You can't reason from first principles about whether a 15% crit rate is too powerful against a 20% dodge tank — you simulate thousands of fights and look at the win-rate distribution. This project implements the core primitives needed for that kind of analysis: a combat round engine, weighted loot table rolls, XP progression curves, and a Monte Carlo harness that runs N battles and returns statistical outcomes.
+Game balance is an empirical problem. You can't reason from first principles about whether a 15% crit rate is too strong against a 20% dodge tank, or whether a 120-gold/round quest reward will wreck your economy — you **simulate** thousands of runs and read the distribution. This project implements the core primitives for that kind of analysis and wraps them in an API a balancing dashboard can drive.
 
-The secondary goal is demonstrating TypeScript simulation logic exposed through a Python FastAPI bridge — a pattern where the simulation math lives in TS (where it can be tested in-browser or server-side), and the HTTP interface lives in Python (consistent with the rest of the portfolio).
+The secondary goal is demonstrating a realistic **polyglot bridge**: the simulation math lives in TypeScript (unit-tested with Vitest, runnable in a browser or Node), and the HTTP interface lives in Python/FastAPI (consistent with the rest of the portfolio). A single source of truth for the game logic, exposed two ways.
+
+Everything runs **offline-first**: no API keys, no database, and no network are required. Persistence and telemetry light up automatically when their backends are reachable, and gracefully no-op otherwise.
 
 ## What It Demonstrates
 
-- **Combat engine** — `simulateRound(attacker, defender)` applies dodge check (`Math.random() < dodgeRate`), critical hit multiplier (`attack × 2` on crit), and HP reduction; returns a formatted round log string
-- **Weighted loot drops** — `rollLoot(lootTable)` implements a cumulative probability scan: iterates items in order, accumulating `chance` values, returns the first item where the roll falls under the cumulative threshold
-- **XP curve math** — `calculateXpThreshold(level)` computes `⌊100 × level^1.5⌋`, producing an exponential progression curve (level 1 → 100 XP, level 10 → 3162 XP, level 50 → 35,355 XP)
-- **Monte Carlo analysis** — `runMonteCarlo(f1, f2, iterations)` runs N full combat simulations between two fighters, returning `{f1_wins, f2_wins, draws, win_rate_f1}` for balance analysis
-- **Python API bridge** — `src/bridge.py` calls the TypeScript simulators via `subprocess` + `tsx`, exposing them through FastAPI endpoints (`POST /simulate/combat`, `/simulate/monte-carlo`, `/simulate/loot`, `/simulate/xp`)
-- **Vitest test suite** — TypeScript unit tests validate all four simulators with deterministic seeds and edge case coverage
-
-## Simulators
-
-### Combat (`src/simulators/combat.ts`)
-
-Models a single combat round between two `Fighter` entities:
-
-```typescript
-interface Fighter {
-  name: string;
-  hp: number;
-  attack: number;
-  defense: number;
-  critRate: number;   // 0.0–1.0 probability of critical hit (2× damage)
-  dodgeRate: number;  // 0.0–1.0 probability of evading the attack entirely
-}
-```
-
-`simulateRound(attacker, defender)` — applies dodge check first, then crit roll, then deals `attack` (or `attack × 2`) damage. Returns a human-readable round log.
-
-### Loot Tables (`src/simulators/loot.ts`)
-
-Weighted probability loot drops:
-
-```typescript
-interface LootItem { id: string; chance: number; }
-
-rollLoot([
-  { id: "common_sword",  chance: 0.60 },
-  { id: "rare_shield",   chance: 0.30 },
-  { id: "epic_amulet",   chance: 0.09 },
-  { id: "legendary_orb", chance: 0.01 },
-])
-// → "common_sword" ~60% of the time
-```
-
-### XP Progression (`src/simulators/xp.ts`)
-
-Exponential level thresholds: `calculateXpThreshold(level) = ⌊100 × level^1.5⌋`
-
-| Level | XP Threshold |
-|-------|-------------|
-| 1 | 100 |
-| 5 | 1,118 |
-| 10 | 3,162 |
-| 20 | 8,944 |
-| 50 | 35,355 |
-| 100 | 100,000 |
-
-### Monte Carlo (`src/simulators/monte_carlo.ts`)
-
-`runMonteCarlo(fighter1, fighter2, iterations)` — runs N full multi-round fights (until one fighter reaches 0 HP), returns win/loss statistics and win rate for balance analysis.
+- **Deterministic, seeded simulation** — every simulator takes an optional `seed` (mulberry32 PRNG), so balance comparisons and golden tests are perfectly reproducible.
+- **Combat engine** — `simulateRound(attacker, defender, rng)` applies dodge → crit → `(attack − defense)` damage (floored at 1, doubled on crit), mutating HP in place.
+- **Weighted loot drops** — `rollLoot(table, rng)` does a cumulative-probability scan; `rollLootMany` reports an empirical distribution so you can verify intended drop rates, including a "no-drop" gap when chances sum to < 1.
+- **XP curve math** — `calculateXpThreshold(level) = ⌊base × level^exponent⌋`; `buildXpCurve` returns the whole curve with per-level deltas.
+- **Monte Carlo analysis** — `runBattleSimulation(f1, f2, n, rng)` runs N full fights and returns `{f1Wins, f2Wins, draws, winRateF1, avgRounds}` with a round cap so unwinnable matchups resolve as draws.
+- **Economy simulator** *(new)* — `simulateEconomy(config, rounds, rng)` models gold sources vs sinks (flat + wealth-proportional tax) and tracks a money-supply-driven **price index / inflation** over rounds (the MMO "mudflation" problem).
+- **Balance comparison** *(new)* — `compareBalance(A, B, n, seed)` runs the same experiment under the **same seed** for two configs and diffs win rate, draws, and fight length, with a plain-language verdict.
+- **Preset library + import/export** *(new)* — JSON presets under `configs/` (load/list/save) plus validated config import/export, so configurations are shareable.
+- **Python ↔ TypeScript bridge** — `src/bridge.py` invokes the TS runners via subprocess, auto-detecting the fastest `tsx` runner and mapping failures to structured HTTP 502s.
+- **Best-effort telemetry** *(new)* — each run can POST an event to the `real-time-analytics-stack` `/events` endpoint via `shared_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
+- **Graceful persistence** — run history records to PostgreSQL when reachable (2-second probe), else an in-memory ring buffer, so tests and demos never need a database.
 
 ## Architecture
 
 ```mermaid
 graph TD
-    Client["HTTP Client"] --> API["FastAPI\nsrc/main.py"]
-    API --> Bridge["Python Bridge\nsrc/bridge.py"]
-    Bridge -->|"subprocess + tsx"| Combat["combat.ts"]
-    Bridge -->|"subprocess + tsx"| MonteCarlo["monte_carlo.ts"]
-    Bridge -->|"subprocess + tsx"| Loot["loot.ts"]
-    Bridge -->|"subprocess + tsx"| XP["xp.ts"]
-    API --> DB["PostgreSQL\nshared-core"]
-    API --> Redis["Redis\nshared-core"]
+    Client["HTTP Client / Dashboard"] -->|REST| API["FastAPI — src/main.py"]
+    API --> Bridge["Python bridge — src/bridge.py"]
+    API --> Presets["Preset store — src/presets.py"]
+    API --> History["Run history — src/db.py"]
+    API -.best-effort.-> Telemetry["Telemetry — src/telemetry.py"]
+
+    Bridge -->|"tsx subprocess + JSON"| Combat["combat.ts"]
+    Bridge -->|"tsx subprocess + JSON"| MC["monte_carlo.ts"]
+    Bridge -->|"tsx subprocess + JSON"| Loot["loot.ts"]
+    Bridge -->|"tsx subprocess + JSON"| XP["xp.ts"]
+    Bridge -->|"tsx subprocess + JSON"| Econ["economy.ts"]
+    Bridge -->|"tsx subprocess + JSON"| Bal["balance.ts → monte_carlo.ts"]
+
+    Combat --> RNG["rng.ts — seeded mulberry32"]
+    MC --> RNG
+    Loot --> RNG
+    Econ --> RNG
+
+    History -->|"2s probe, else in-memory"| DB[("PostgreSQL\nshared-core")]
+    Telemetry -->|"POST /events"| RTAS["real-time-analytics-stack"]
+    API --> Worker["Celery worker — src/worker.py\n(shared_core.tasks)"]
+
+    classDef ts fill:#3178c6,color:#fff;
+    classDef opt fill:#888,color:#fff,stroke-dasharray: 4;
+    class Combat,MC,Loot,XP,Econ,Bal,RNG ts;
+    class DB,RTAS,Worker opt;
 ```
+
+The dashed nodes (database, analytics stack, Celery worker) are all optional — the app runs and is fully testable without any of them.
+
+## Tech Stack
+
+| Layer | Choice |
+|-------|--------|
+| Simulation engine | TypeScript 5, executed with `tsx` |
+| Determinism | `mulberry32` seeded PRNG (`src/simulators/rng.ts`) |
+| API | Python 3.10+, FastAPI, Pydantic v2 |
+| Shared spine | `shared-core` v1.3.0 (config, logging, errors, health, DB, redis, clients, tasks, testing) |
+| Persistence | SQLAlchemy + PostgreSQL (optional), Alembic migrations |
+| Background work | Celery via `shared_core.tasks.create_celery_app` |
+| Telemetry sink | `real-time-analytics-stack` `/events` (optional) |
+| Tests | Vitest (TS), Pytest + pytest-asyncio (Python) |
 
 ## Directory Structure
 
 ```text
 game-systems-sandbox/
 ├── src/
-│   ├── simulators/           # TypeScript RPG Mechanics
-│   │   ├── combat.ts         # Round-by-round combat engine
-│   │   ├── loot.ts           # Weighted loot drop calculator
-│   │   ├── monte_carlo.ts    # Monte Carlo battle simulator
-│   │   └── xp.ts             # Exponential XP threshold calculator
-│   ├── main.py               # Python FastAPI entrypoint
-│   ├── bridge.py             # TypeScript ↔ Python subprocess bridge
-│   ├── config.py             # AppConfig (pydantic-settings)
-│   └── errors.py             # Error mapping
-├── tests/
-│   ├── combat.test.ts        # Vitest: combat round mechanics
-│   ├── loot.test.ts          # Vitest: loot probability distribution
-│   ├── xp.test.ts            # Vitest: XP threshold calculations
-│   ├── monte_carlo.test.ts   # Vitest: Monte Carlo outcome statistics
-│   ├── test_core.spec.ts     # Vitest: TypeScript core integration
-│   └── test_core.py          # Pytest: Python API tests
-├── examples/
-│   └── run_demo.ts           # TypeScript demo: all simulators in sequence
-├── docs/                     # Architecture, design decisions, failure modes
-├── package.json              # npm scripts + Vitest + tsx dependencies
-└── Makefile                  # Developer shortcuts
+│   ├── simulators/            # TypeScript simulation engine
+│   │   ├── rng.ts             # Seeded mulberry32 PRNG
+│   │   ├── combat.ts          # Round-by-round combat
+│   │   ├── loot.ts            # Weighted loot + distribution
+│   │   ├── xp.ts              # XP thresholds + curve
+│   │   ├── monte_carlo.ts     # N-fight statistics
+│   │   ├── economy.ts         # Gold sink/source + inflation
+│   │   ├── balance.ts         # A/B config comparison
+│   │   └── *_runner.ts        # JSON-in / JSON-out CLI entry points
+│   ├── main.py                # FastAPI app + all endpoints
+│   ├── bridge.py              # Python ↔ TS subprocess bridge
+│   ├── presets.py             # Preset store + config import/export
+│   ├── telemetry.py           # Best-effort analytics emission
+│   ├── db.py                  # DB probe + in-memory fallback + run history
+│   ├── models.py              # SQLAlchemy run-history model
+│   ├── worker.py              # Celery tasks (batched sims)
+│   ├── config.py              # AppConfig (extends shared-core)
+│   └── errors.py              # Error re-exports
+├── configs/                   # JSON presets (combat, loot, xp, economy)
+├── alembic/                   # DB migrations
+├── tests/                     # Vitest (*.test.ts) + Pytest (test_*.py)
+└── examples/
+    ├── run_demo.ts            # TS end-to-end demo (all simulators)
+    └── run_demo.py            # Python bridge demo
 ```
 
 ## Local Setup
 
-```bash
-# Enter the project directory
-cd game-systems-sandbox
+No database, keys, or network are required for tests or the demo — only Node.js (for the simulators) and Python.
 
-# Install TypeScript dependencies
+```bash
+# 1. TypeScript dependencies
 npm install
 
-# Copy environment template
-cp .env.example .env
+# 2. Python environment + shared-core + project
+python -m venv .venv
+.venv/Scripts/python -m pip install -e "../shared-core[dev]"   # sibling checkout
+.venv/Scripts/python -m pip install -e ".[dev]"
 
-# Start PostgreSQL and Redis
+# 3. (optional) Postgres + Redis for persistence / workers
 make docker-up
-
-# Install shared-core and Python dependencies
-make install
-
-# Run the Python API server
-make dev
-# API starts at http://localhost:8000
 ```
 
 ### Prerequisites
 
 - Python 3.10+
 - Node.js 18+ and npm
-- Docker and Docker Compose
-- `shared-core` cloned as a sibling directory
+- `shared-core` available as a sibling directory (or pip-installable)
+- Docker + Docker Compose *(optional — only for persistence/workers)*
 
 ## Demo
 
 ```bash
-npm run demo
+# TypeScript: runs every simulator deterministically (seed 42)
+npx tsx examples/run_demo.ts        # or: npm run demo
+
+# Python: drives the simulators through the bridge
+python examples/run_demo.py
 ```
 
-Runs `examples/run_demo.ts`, which:
+The TS demo prints combat rounds, a 1000-roll loot distribution, the XP curve, a 1000-fight Monte Carlo, a 50-round economy with inflation, and a balance comparison — all reproducible.
 
-1. Simulates a 10-round combat between a Warrior (high HP) and a Rogue (high crit rate)
-2. Rolls a loot table 20 times and shows the distribution
-3. Prints XP thresholds for levels 1–20
-4. Runs 1000 Monte Carlo battles and reports win rates
+## Running the API
 
 ```bash
-make demo   # Python API demo via examples/run_demo.py
-npm test    # Run Vitest test suite
+make dev                  # uvicorn src.main:app on :8000
+# then, e.g.:
+curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '{"level":10}'
 ```
 
 ## API Reference
 
-### `POST /simulate/combat`
+| Method & Path | Description |
+|---------------|-------------|
+| `POST /simulate/combat` | One combat round between two fighters |
+| `POST /simulate/monte-carlo` | N full fights → win/loss/draw stats |
+| `POST /simulate/loot` | Roll a weighted loot table (1 or many rolls) |
+| `POST /simulate/xp` | XP threshold for a level (+ optional full curve) |
+| `POST /simulate/economy` | Gold sink/source economy over N rounds |
+| `POST /balance/compare` | A/B config comparison with diffed stats |
+| `GET /presets` | List available presets |
+| `GET /presets/{name}` | Load a single preset |
+| `POST /presets` | Save a new preset |
+| `POST /config/import` | Validate/normalize an imported config |
+| `POST /config/export` | Serialize a config to downloadable JSON |
+| `GET /runs` | Recent simulation-run history |
+| `GET /health` | Service + dependency health |
+| `GET /health/worker` | Celery worker status |
 
-Run a single round of combat between two fighters.
+### Examples
 
-**Request:**
+`POST /simulate/economy`
 ```json
 {
-  "attacker": {"name": "Warrior", "hp": 200, "attack": 25, "critRate": 0.1, "dodgeRate": 0.0},
-  "defender": {"name": "Rogue",   "hp": 120, "attack": 35, "critRate": 0.3, "dodgeRate": 0.2}
+  "config": {"players": 100, "startingGold": 500, "goldPerRound": 120,
+             "flatSinkPerRound": 40, "taxRate": 0.01, "goodsSupply": 10000},
+  "rounds": 50, "seed": 42
 }
 ```
+→ `{ "rounds": [...], "finalPriceIndex": 34.5, "totalInflation": 5.9, "netFlow": 295066, "seed": 42 }`
 
-**Response:**
+`POST /balance/compare`
 ```json
-{"result": "Warrior hit Rogue for 25 damage (Crit: false). Rogue HP left: 95"}
+{
+  "a": {"label": "baseline",     "f1": {...}, "f2": {...}},
+  "b": {"label": "warrior_buff", "f1": {...}, "f2": {...}},
+  "iterations": 1000, "seed": 42
+}
 ```
-
-### `POST /simulate/monte-carlo`
-
-Run N full battles and get win-rate statistics.
-
-**Request:**
-```json
-{"f1": {...}, "f2": {...}, "iterations": 1000}
-```
-
-**Response:**
-```json
-{"f1_wins": 623, "f2_wins": 371, "draws": 6, "win_rate_f1": 0.623}
-```
-
-### `POST /simulate/loot`
-
-Roll a loot table once.
-
-**Request:**
-```json
-{"table": [{"id": "sword", "chance": 0.7}, {"id": "shield", "chance": 0.3}]}
-```
-
-### `POST /simulate/xp`
-
-Calculate XP threshold for a given level.
-
-**Request:** `{"level": 10}` → **Response:** `{"threshold": 3162}`
-
-### `GET /health`
-
-```json
-{"status": "healthy", "service": "game-systems-sandbox"}
-```
+→ `{ "diff": {"winRateF1": 0.348, ...}, "verdict": "Config \"warrior_buff\" favors f1: win rate up 34.80% ...", ... }`
 
 ## Tests
 
 ```bash
-npm test        # Vitest — TypeScript simulator unit tests
-make test       # Pytest — Python API tests
+# TypeScript — 56 tests across 8 files (incl. golden/regression for AI logic)
+npx tsc --noEmit && npx vitest run
+
+# Python — 84 tests: bridge dispatch, every endpoint, presets,
+# config import/export, telemetry no-op, DB fallback, worker, integration
+.venv/Scripts/python -m pytest -q
 ```
 
-TypeScript test coverage:
-- Combat: dodge prevents damage, crits deal 2× attack, HP floored at 0
-- Loot: `rollLoot` always returns an item when total chance = 1.0, returns null when table is empty
-- XP: `calculateXpThreshold(1) === 100`, `calculateXpThreshold(10) === 3162`
-- Monte Carlo: total outcomes (f1_wins + f2_wins + draws) equals iterations
+The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-free) and runs the **real** subprocess in `tests/test_integration.py` (auto-skipped when Node is unavailable). Golden tests pin XP thresholds, seeded combat output, and Monte Carlo distributions so scores can't silently drift.
 
 ## Known Limitations
 
-- **Bridge via subprocess** — `bridge.py` spawns a new `tsx` process per API call. This works for demos but adds ~100–300ms latency per request. A persistent Node.js worker or WASM compilation would be faster in production.
-- **No seeded randomness** — simulation results are non-deterministic. For reproducible balance tests, a seeded PRNG (e.g., `seedrandom`) should replace `Math.random()`.
-- **Monte Carlo is single-threaded** — N iterations run synchronously in one TypeScript process. Worker threads or WebAssembly compilation would enable parallel execution.
-- **No game state persistence** — fight history and loot outcomes are not stored. PostgreSQL integration is planned.
+- **Bridge via subprocess** — `bridge.py` spawns a `tsx` process per call (~1s with the local binary, ~2.5s via `npx`). Fine for a sandbox/demo; a persistent Node worker or WASM build would be faster in production.
+- **Single-threaded Monte Carlo** — N iterations run synchronously in one TS process. Worker threads or WASM would enable parallelism.
+- **Economy model is intentionally simple** — quantity-theory price index, no agent-level behavior, no goods production curve. It illustrates sink/source balance, not a full market sim.
+- **Telemetry is fire-and-forget** — events are best-effort and not retried beyond one attempt; delivery is not guaranteed.
 
 ## Roadmap
 
-- [x] **Phase 0** — TypeScript simulators (combat, loot, XP, Monte Carlo), Python API bridge, Vitest tests
-- [ ] **Phase 1** — Seeded PRNG for reproducible simulations, deterministic test mode
-- [ ] **Phase 2** — PostgreSQL game state persistence, fight history API
-- [ ] **Phase 3** — Web UI with real-time combat replay visualization
-- [ ] **Phase 4** — Multi-fighter party combat, status effects (poison, stun, regen)
+- [x] **Phase 0** — TS simulators, Python bridge, Vitest tests
+- [x] **Phase 1** — Seeded PRNG, deterministic test mode, golden tests
+- [x] **Phase 2** — Economy simulator, balance compare, preset library, import/export, telemetry, graceful DB persistence + Alembic, Celery worker
+- [ ] **Phase 3** — Web dashboard (search/graph/chat/live events/simulator UI) over this API
+- [ ] **Phase 4** — Multi-fighter party combat, status effects (poison/stun/regen), agent-based economy
 
-See [docs/roadmap.md](docs/roadmap.md) for detailed milestone breakdowns.
+See [docs/roadmap.md](docs/roadmap.md) for detail.
 
 ## Related Projects
 
-- **[rag-evaluation-lab](../rag-evaluation-lab/)** — shares the Monte Carlo evaluation pattern for measuring AI system quality
+- **[real-time-analytics-stack](../real-time-analytics-stack/)** — the telemetry sink this project emits simulation events to.
+- **[rag-evaluation-lab](../rag-evaluation-lab/)** — shares the Monte Carlo evaluation pattern for measuring AI system quality.
 
 ## License
 

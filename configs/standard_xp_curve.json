@@ -1,0 +1,11 @@
+{
+  "name": "standard_xp_curve",
+  "kind": "xp",
+  "description": "Classic 100 * level^1.5 progression curve. Level 1 costs 100 XP; level 50 reaches 35,355.",
+  "params": {
+    "level": 10,
+    "base": 100,
+    "exponent": 1.5,
+    "maxLevel": 50
+  }
+}

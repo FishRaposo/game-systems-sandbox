@@ -1,35 +1,52 @@
-# Key Technical Decisions - Game Systems Sandbox
+# Key Technical Decisions — Game Systems Sandbox
 
-This document details the key technical design choices and trade-offs made in the creation of the Game Systems Sandbox.
-
----
-
-## 1. TypeScript for Simulation Core (`src/simulators/`)
-
-- **Decision**: Implement core RPG math and simulation mechanics (combat, loot drops, leveling curves) in TypeScript instead of Python.
-- **Rationale**: 
-  - RPG balancing simulations are ultimately intended to integrate into game clients (often built on web technologies or TS-based engines).
-  - TypeScript provides fast execution speeds inside Node.js, making bulk Monte Carlo simulations efficient.
-- **Trade-offs**: Requires setting up dual-language compile tools (npm/package.json alongside Python virtualenvs) within the same repository.
+Design choices and trade-offs behind the sandbox.
 
 ---
 
-## 2. In-Memory Object Cloning in Monte Carlo Loops (`monte_carlo.ts`)
+## 1. TypeScript for the simulation core
 
-- **Decision**: Clone entity parameters inside the battle loop using shallow object spreading (`{ ...f1 }`) before starting each fight simulation.
-- **Rationale**: JavaScript objects are passed by reference. If the simulation modified the source fighter object parameters (like `hp`), subsequent iterations would start with dead or damaged fighters. Copying the state isolates each battle instance.
-- **Trade-offs**: Shallow copy works because `Fighter` contains only primitive values (number, string). If complex nested properties are added later, deep-cloning (e.g. using `structuredClone`) will be required.
+- **Decision**: Implement the game math (combat, loot, XP, Monte Carlo, economy, balance) in TypeScript rather than Python.
+- **Rationale**: Balancing logic ultimately wants to live in game clients (often TS/web engines). Keeping one tested implementation in TS means the same code is runnable in a browser, in Node, and behind the Python API — a single source of truth.
+- **Trade-off**: A dual-language repo (npm + venv). Mitigated by a thin, generic bridge and JSON-only runner contracts.
 
----
+## 2. Seeded PRNG for determinism (`rng.ts`)
 
-## 3. Pure Functional Mechanics Design (`combat.ts` & `loot.ts`)
+- **Decision**: Route *all* randomness through a `mulberry32` seeded generator, with every simulator accepting an optional `seed`.
+- **Rationale**: Reproducibility is the whole point of a balancing tool. Without it, A/B balance comparisons are noise and golden tests are impossible. `mulberry32` is tiny (no dependency), fast, and has good distribution for simulation work.
+- **Trade-off**: Not cryptographically secure — irrelevant for game simulation. The previous `Math.random()` implementation was replaced; existing tests were updated to pass explicit seeds.
 
-- **Decision**: Keep combat round execution (`simulateRound`) and loot rolls (`rollLoot`) as pure functions that return outcome descriptors, rather than instantiating heavy stateful classes.
-- **Rationale**: Simplifies unit testing and verification. Mocking stats is simple, and testing expected crit rates or dodge ratios requires zero configuration setup.
+## 3. Subprocess bridge over a rewrite
 
----
+- **Decision**: `bridge.py` shells out to `*_runner.ts` via `tsx` instead of re-implementing the math in Python.
+- **Rationale**: Avoids two divergent implementations and a second test surface. The runners are a clean JSON-in/JSON-out contract.
+- **Trade-off**: ~1s spawn latency per call (local `tsx`; ~2.5s via `npx`). Acceptable for a sandbox; documented as a known limitation. The bridge auto-selects the fastest available runner and resolves Windows `.cmd` shims.
 
-## 4. Hybrid Python API Backend (`src/main.py`)
+## 4. Balance comparison runs both configs under one seed
 
-- **Decision**: Maintain a FastAPI Python server alongside the TypeScript math files.
-- **Rationale**: Standardizes service orchestration across the workspace map, allowing the sandbox to check database and cache health using `shared-core` and report telemetry metrics to downstream projects.
+- **Decision**: `compareBalance(A, B, n, seed)` resolves a single seed and feeds a *fresh* generator with that same seed to both runs.
+- **Rationale**: A controlled experiment isolates the config change as the only variable, so the win-rate delta is signal, not RNG drift.
+- **Trade-off**: The two runs aren't statistically independent — intentional, since we want a paired comparison.
+
+## 5. Economy as a quantity-theory model
+
+- **Decision**: Model inflation via `priceIndex = moneySupply / goodsSupply` with flat + wealth-proportional sinks, rather than an agent-based market.
+- **Rationale**: Clearly demonstrates the sink/source balance that drives "mudflation" without the complexity (and non-determinism) of modeling individual traders.
+- **Trade-off**: No emergent price discovery or production curves. Documented as a limitation; an agent-based model is on the roadmap.
+
+## 6. Offline-first with graceful degradation
+
+- **Decision**: Default to working with no database, no broker, and no network. A 2-second DB probe selects PostgreSQL or an in-memory ring buffer; telemetry and Celery are optional and no-op when their backends are absent.
+- **Rationale**: Tests, demos, and reviewers must run the project instantly. Mirrors the `db_available` pattern used across the portfolio.
+- **Trade-off**: Two persistence code paths to maintain — kept small and behind one `RunHistory` facade.
+
+## 7. Best-effort, fire-and-forget telemetry
+
+- **Decision**: Emit simulation events to the `real-time-analytics-stack` via `shared_core.clients.BaseHTTPClient`, swallowing every failure and never retrying beyond one attempt.
+- **Rationale**: Observability must never break or slow a simulation. Disabled by default so the offline path makes zero network calls.
+- **Trade-off**: Delivery isn't guaranteed — acceptable for analytics.
+
+## 8. Pydantic-validated, bounded inputs
+
+- **Decision**: Every endpoint validates ranges (rates in [0,1], positive HP, capped iterations/rounds/levels).
+- **Rationale**: Prevents pathological inputs (e.g. level 1,000,000 overflow, 10⁹ iterations) from hanging the subprocess or producing garbage, and returns a clean 422 instead.

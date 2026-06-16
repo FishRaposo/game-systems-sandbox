@@ -1,0 +1,25 @@
+{
+  "name": "boss_raid",
+  "kind": "combat",
+  "description": "A lone hero against a damage-sponge boss. Tests whether sustained DPS can out-pace a huge HP pool before the boss lands enough hits.",
+  "params": {
+    "f1": {
+      "name": "Hero",
+      "hp": 300,
+      "attack": 45,
+      "defense": 15,
+      "critRate": 0.2,
+      "dodgeRate": 0.1
+    },
+    "f2": {
+      "name": "Dragon",
+      "hp": 800,
+      "attack": 60,
+      "defense": 20,
+      "critRate": 0.15,
+      "dodgeRate": 0.0
+    },
+    "iterations": 1000,
+    "seed": 7
+  }
+}

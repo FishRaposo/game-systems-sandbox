@@ -1,0 +1,109 @@
+"""Unit tests for the preset store and config import/export."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from shared_core.errors import NotFoundError, ValidationError
+
+from src.presets import (
+    PresetStore,
+    export_config,
+    import_config,
+    validate_config,
+)
+
+VALID = {"name": "demo", "kind": "xp", "params": {"level": 5}}
+
+
+def test_validate_config_accepts_valid():
+    out = validate_config(VALID)
+    assert out["name"] == "demo"
+    assert out["kind"] == "xp"
+    assert out["description"] == ""
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"kind": "xp", "params": {}},  # no name
+        {"name": "x", "params": {}},  # no kind
+        {"name": "x", "kind": "bogus", "params": {}},  # bad kind
+        {"name": "x", "kind": "xp"},  # no params
+        {"name": "bad name!", "kind": "xp", "params": {}},  # bad chars
+        {"name": "", "kind": "xp", "params": {}},  # empty name
+    ],
+)
+def test_validate_config_rejects(bad):
+    with pytest.raises(ValidationError):
+        validate_config(bad)
+
+
+def test_export_then_import_roundtrip():
+    exported = export_config(VALID)
+    assert isinstance(exported, str)
+    reimported = import_config(exported)
+    assert reimported["name"] == "demo"
+
+
+def test_import_config_rejects_bad_json():
+    with pytest.raises(ValidationError):
+        import_config("{not valid json")
+
+
+def test_import_config_accepts_dict():
+    assert import_config(VALID)["kind"] == "xp"
+
+
+def test_store_list_and_get(tmp_path):
+    store = PresetStore(tmp_path)
+    (tmp_path / "p1.json").write_text(
+        json.dumps({"name": "p1", "kind": "loot", "description": "d", "params": {}})
+    )
+    listed = store.list_presets()
+    assert listed == [{"name": "p1", "kind": "loot", "description": "d"}]
+    assert store.get_preset("p1")["kind"] == "loot"
+
+
+def test_store_get_missing_raises(tmp_path):
+    store = PresetStore(tmp_path)
+    with pytest.raises(NotFoundError):
+        store.get_preset("ghost")
+
+
+def test_store_save_and_reload(tmp_path):
+    store = PresetStore(tmp_path)
+    saved = store.save_preset(VALID)
+    assert saved["name"] == "demo"
+    assert (tmp_path / "demo.json").exists()
+    assert store.get_preset("demo")["params"]["level"] == 5
+
+
+def test_store_save_rejects_bad_name(tmp_path):
+    store = PresetStore(tmp_path)
+    with pytest.raises(ValidationError):
+        store.save_preset({"name": "../escape", "kind": "xp", "params": {}})
+
+
+def test_store_skips_corrupt_files_in_listing(tmp_path):
+    store = PresetStore(tmp_path)
+    (tmp_path / "good.json").write_text(
+        json.dumps({"name": "good", "kind": "xp", "params": {}})
+    )
+    (tmp_path / "bad.json").write_text("{ corrupt")
+    names = {p["name"] for p in store.list_presets()}
+    assert "good" in names
+    assert "bad" not in names
+
+
+def test_shipped_presets_are_valid():
+    """Every shipped preset under configs/ must pass validation."""
+    from pathlib import Path
+
+    configs_dir = Path(__file__).resolve().parent.parent / "configs"
+    files = list(configs_dir.glob("*.json"))
+    assert files, "expected shipped presets under configs/"
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        validate_config(data)

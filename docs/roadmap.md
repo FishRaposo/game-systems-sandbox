@@ -1,26 +1,44 @@
-# Project Roadmap - Game Systems Sandbox
-
-This document outlines the milestones and roadmap of features for the Game Systems Sandbox.
+# Roadmap — Game Systems Sandbox
 
 ---
 
-## Milestone 1: Math Simulation Core (Completed)
-- **Combat Simulation Round Logic**: Dodges, crits, and health deductions.
-- **Weighted Loot Rolls**: Cumulative probability array matching.
-- **Monte Carlo Battle Simulator**: Nested balance loops.
-- **XP Progression**: Exponential curve checks.
+## Milestone 0 — Simulation core (done)
 
----
+- Combat round logic (dodge, crit, defense, HP floor).
+- Weighted loot rolls with cumulative-probability scan.
+- Monte Carlo battle simulator with draw handling.
+- Exponential XP curve.
 
-## Milestone 2: Interactive Sandbox Dashboard (Planned)
-- **Visual Sandbox Web App**: Build a dashboard (under a frontend directory) enabling users to modify Fighter stats in real-time.
-- **Live Monte Carlo Charts**: Render combat win/loss outcomes as pie charts and loot drop distributions as histogram bars.
-- **Level Curve Visualizer**: An interactive line chart displaying experience thresholds across levels, with sliders to adjust exponent multipliers.
-- **Simulated Battle Visualizer**: A text feed rendering round-by-round combat updates with custom sprites or avatar graphics.
+## Milestone 1 — Determinism & rigor (done)
 
----
+- Seeded `mulberry32` PRNG threaded through every simulator.
+- Golden/regression tests pinning XP thresholds, seeded combat output, Monte Carlo distributions.
+- Bounded, Pydantic-validated API inputs.
 
-## Milestone 3: Parallel Web Workers & Custom Configuration (Future)
-- **Web Worker Threading**: Offload bulk Monte Carlo iterations (e.g. 100,000+ battles) to browser Web Workers or Node worker threads to prevent UI lockup.
-- **Configuration Database Storage**: Save custom fighter profiles and custom loot tables to PostgreSQL.
-- **Analytics Stream Integration**: Push simulation performance telemetry (simulation speed, event rates) directly to the Real-Time Analytics Stack via WebSockets.
+## Milestone 2 — Systems & integration (done)
+
+- **Economy simulator** — gold sink/source with money-supply-driven inflation over rounds.
+- **Balance comparison** — A/B configs run under one seed, diffed stats + verdict.
+- **Preset library** — JSON presets under `configs/` (list/get/save) + validated config import/export.
+- **Telemetry** — best-effort event emission to the real-time-analytics-stack.
+- **Graceful persistence** — PostgreSQL run history with a 2s probe and in-memory fallback; Alembic migrations.
+- **Background work** — Celery tasks for batched sweeps via `shared_core.tasks`.
+- Full API surface (simulate/balance/presets/config/runs/health) ready for a dashboard.
+
+## Milestone 3 — Interactive dashboard (planned)
+
+> The API already exposes everything a dashboard needs; the UI is a later stage.
+
+- Stat editors with live re-simulation.
+- Monte Carlo win/loss charts, loot histograms, XP curve plots, economy price-index lines.
+- Balance-compare side-by-side view.
+- Live event feed sourced from the analytics-stack WebSocket.
+- Round-by-round combat replay.
+
+## Milestone 4 — Deeper modeling (future)
+
+- Parallel Monte Carlo via Node worker threads / WASM for 100k+ runs.
+- Multi-fighter party combat, turn order, targeting AI.
+- Status effects (poison, stun, regen, shields).
+- Agent-based economy with production curves and price discovery.
+- Persisted, shareable named experiments with historical comparison.

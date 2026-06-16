@@ -1,0 +1,18 @@
+{
+  "name": "balanced_economy",
+  "kind": "economy",
+  "description": "A well-tuned sink/source balance: a 4% wealth tax plus flat repairs roughly absorb the gold minted each round, keeping the price index near-flat.",
+  "params": {
+    "config": {
+      "players": 100,
+      "startingGold": 500,
+      "goldPerRound": 120,
+      "flatSinkPerRound": 80,
+      "taxRate": 0.04,
+      "volatility": 0.05,
+      "goodsSupply": 10000
+    },
+    "rounds": 50,
+    "seed": 42
+  }
+}

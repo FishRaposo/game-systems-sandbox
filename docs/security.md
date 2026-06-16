@@ -1,26 +1,47 @@
-# Security Boundaries & Rules - Game Systems Sandbox
+# Security — Game Systems Sandbox
 
-This document outlines the security parameters, input boundaries, and execution rules for the Game Systems Sandbox.
-
----
-
-## 1. Prototype Pollution & Configuration Ingestion
-
-- **No Prototype Pollution**: When parsing user-submitted JSON configurations (such as custom fighter profiles or loot tables), validation code must block keys like `__proto__`, `constructor`, or `prototype` to prevent prototype pollution attacks in the JS/TS environment.
-- **Strict Schema Checks**: Use standard Pydantic models (Python) or runtime validation libraries (TypeScript) to verify uploaded configurations against a rigid schema before merging.
+Input boundaries, the subprocess trust model, and operational rules. This is a
+balancing sandbox, not a multi-tenant service, but the same hygiene applies.
 
 ---
 
-## 2. Parameter Constraints & Numeric Bounds
+## 1. Input validation
 
-- **Fighter Attribute Clamping**: Restrict input boundaries for simulation attributes:
-  - `critRate` and `dodgeRate` must be clamped between `0.0` and `1.0`.
-  - `hp` and `attack` must be constrained to positive, reasonable values (e.g. max `100,000`) to prevent underflows, overflows, or infinite loops.
-- **Simulation Iteration Caps**: Enforce maximum batch iteration bounds for Monte Carlo runs (e.g., limit to `10,000` loops per request) to prevent resource denial-of-service (DoS) on the hosting server.
+- **Schema enforcement**: Every endpoint validates its body with Pydantic v2. Unknown/extra fields are ignored; malformed bodies return **422**.
+- **Numeric bounds** (prevent overflow / DoS / infinite loops):
+  - `critRate`, `dodgeRate`, `taxRate`, `volatility` ∈ [0.0, 1.0].
+  - `hp > 0`, `attack ≥ 0`, `level > 0`.
+  - `iterations ≤ 100,000`, `rounds ≤ 10,000`, `max_level ≤ 1,000`, loot `rolls ≤ 1,000,000`.
+- **Loot item chances** clamped to [0.0, 1.0].
+- These caps bound the work a single request can ask the simulator subprocess to do.
 
----
+## 2. The subprocess trust model
 
-## 3. Environment & Token Security
+This service **deliberately spawns child processes** (`tsx` running the TypeScript runners). That is a controlled, internal operation, not arbitrary code execution:
 
-- **Database Separation**: Production keys must be handled using standard Pydantic env vars.
-- **No Command Executions**: RPG simulators do not require operating system commands or dynamic script generation, so spawning child shell processes is strictly prohibited.
+- **No shell**: `subprocess.run` is called with an explicit argv list and **never** `shell=True`, so there is no shell-injection surface.
+- **Fixed runner set**: only the scripts in the `RUNNERS` dispatch table (shipped `*_runner.ts` files) can be executed. The user cannot choose an arbitrary script path; an unknown `kind` is rejected with a `ValidationError`.
+- **Data, not code**: user input is passed as a single JSON **argument string** that the runner parses with `JSON.parse`. It is never interpolated into the command line or `eval`'d.
+- **Bounded**: every call has a timeout and the inputs are size-bounded (above), so a request can't spawn an unbounded or runaway process.
+
+## 3. Config / preset ingestion
+
+- **Strict names**: preset/config names must match `^[A-Za-z0-9_-]+$`, which blocks path traversal (`../`) and arbitrary file writes outside `configs/`.
+- **Prototype-pollution awareness**: on the TS side, inputs are read as plain data and only known fields are used; the simulators never merge user objects onto prototypes. On the Python side, configs are validated to a known shape before use.
+- **Corrupt files are non-fatal**: invalid JSON under `configs/` is skipped during listing rather than crashing the endpoint.
+
+## 4. Errors & information disclosure
+
+- Failures map to typed errors (`ValidationError` 400, `NotFoundError` 404, `ExternalServiceError` 502) via the shared handler, returning structured JSON rather than stack traces.
+- Subprocess stderr is surfaced in 502 messages to aid debugging; in a hardened deployment this should be logged server-side and redacted from client responses.
+
+## 5. Secrets & configuration
+
+- All configuration comes from environment variables / `.env` via `shared_core.config.BaseAppConfig`; secrets use `SecretStr`.
+- No API keys are required to run. The app makes **no outbound network calls by default** — telemetry is opt-in (`TELEMETRY_ENABLED`) and best-effort.
+
+## 6. Operational notes
+
+- **CORS** defaults to `*` for local development; restrict `CORS_ALLOWED_ORIGINS` in any shared deployment.
+- **No auth** is built in — this is a developer tool. Put it behind a gateway / auth layer before exposing it beyond localhost.
+- Telemetry and persistence are optional; disabling them removes the only external dependencies.

@@ -2,39 +2,67 @@
 
 ## What This Is
 
-An RPG mechanics simulator and balancing sandbox combining a TypeScript simulation engine (combat, weighted loot rolls, XP curves, Monte Carlo simulations) with a Python FastAPI backend.
+A hybrid RPG mechanics simulator and balancing sandbox. The simulation math lives
+in **TypeScript** (`src/simulators/`); a **Python FastAPI** service bridges to it,
+adds a preset library, config import/export, best-effort telemetry, optional
+persistence, and a Celery worker. Runs fully **offline** — no keys, DB, or network
+required for tests or the demo.
 
 ## Architecture & Layout
 
-This project contains a hybrid stack:
-- **TypeScript Engine**: In `src/simulators/`. Contains math modeling classes. Runs via Node/TypeScript toolchains.
-- **Python Backend**: In `src/main.py`. Standard FastAPI server extending template health checks.
-- **Tests**: 
-  - `tests/test_core.py` (Python test suite running FastAPI checks).
-  - `tests/test_core.spec.ts` (TypeScript test suite).
+- **TypeScript engine** (`src/simulators/`): `rng.ts` (seeded PRNG) + `combat.ts`,
+  `loot.ts`, `xp.ts`, `monte_carlo.ts`, `economy.ts`, `balance.ts`, each paired
+  with a `*_runner.ts` JSON-in/JSON-out entry point.
+- **Python API** (`src/`): `main.py` (FastAPI + endpoints), `bridge.py` (subprocess
+  bridge), `presets.py`, `telemetry.py`, `db.py` (probe + in-memory fallback),
+  `models.py`, `worker.py` (Celery), `config.py`.
+- **Presets**: JSON under `configs/`. **Migrations**: `alembic/`.
+- **Tests**: `tests/*.test.ts` (Vitest) + `tests/test_*.py` (Pytest).
+
+## Key invariants (don't break these)
+
+- **Determinism**: all randomness goes through `rng.ts`; every simulator takes an
+  optional `seed`. When changing simulator math, update the **golden tests**
+  (seeded combat output, XP thresholds, Monte Carlo distributions).
+- **Offline-first**: no test may require a DB, broker, network, or API key. Mock
+  the `tsx` subprocess in unit/API tests; `test_integration.py` runs the real one
+  and auto-skips when Node is absent.
+- **Telemetry is best-effort**: `TelemetryEmitter.emit` must never raise.
+- **Bridge errors** map to `ExternalServiceError` (502), not 500s.
 
 ## Commands
 
-Run commands from the repository root directory:
+Run from the repository root.
 
-**Python commands**:
+**Python** (use the project venv, e.g. `.venv/Scripts/python`):
 ```bash
-make install          # pip install -e ../shared-core && pip install -r requirements.txt
-make dev              # python src/main.py (FastAPI on :8000)
-make test             # pytest
-make lint             # ruff check .
+python -m pip install -e "../shared-core[dev]"   # shared spine
+python -m pip install -e ".[dev]"                 # this project
+python -m ruff format src tests examples
+python -m ruff check src tests examples
+python -m pytest -q                               # 84 tests
+python examples/run_demo.py                       # bridge demo
 ```
 
-**TypeScript commands**:
+**TypeScript**:
 ```bash
-npm install           # Install npm development packages
-npm run test          # Run Vitest/Jest TS tests
-npm run demo          # Execute simulated battle script in node
+npm install
+npx tsc --noEmit                                  # typecheck
+npx vitest run                                    # 56 tests
+npx tsx examples/run_demo.ts                      # full demo
 ```
 
 ## Module Directory
 
-- **`src/simulators/combat.ts`**: Simulates single rounds of fighter interactions (crit calculations, dodges, damage application).
-- **`src/simulators/loot.ts`**: Roll outcomes against custom weighted loot table probability bounds.
-- **`src/simulators/monte_carlo.ts`**: Runs nested loop iterations of fighters to compile statistical Win/Loss distributions.
-- **`src/simulators/xp.ts`**: Calculates leveling boundary thresholds using exponential progression multipliers.
+- `src/simulators/rng.ts` — seeded `mulberry32` PRNG (determinism source).
+- `src/simulators/combat.ts` — single combat round (dodge → crit → defense-adjusted damage).
+- `src/simulators/loot.ts` — weighted rolls + empirical distribution.
+- `src/simulators/xp.ts` — XP thresholds + full curve.
+- `src/simulators/monte_carlo.ts` — N-fight win/loss/draw stats.
+- `src/simulators/economy.ts` — gold sink/source + inflation over rounds.
+- `src/simulators/balance.ts` — A/B config comparison under one seed.
+- `src/bridge.py` — Python↔TS dispatch (`RUNNERS` table).
+- `src/presets.py` — preset store + config validate/import/export.
+- `src/telemetry.py` — best-effort analytics emission.
+- `src/db.py` — DB probe, in-memory fallback, `RunHistory`.
+- `src/worker.py` — Celery tasks for batched sweeps.

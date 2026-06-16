@@ -1,0 +1,25 @@
+{
+  "name": "warrior_vs_rogue",
+  "kind": "combat",
+  "description": "Classic bruiser vs glass-cannon matchup. High-HP warrior trades blows with a high-crit, evasive rogue.",
+  "params": {
+    "f1": {
+      "name": "Warrior",
+      "hp": 200,
+      "attack": 25,
+      "defense": 8,
+      "critRate": 0.1,
+      "dodgeRate": 0.05
+    },
+    "f2": {
+      "name": "Rogue",
+      "hp": 120,
+      "attack": 35,
+      "defense": 2,
+      "critRate": 0.3,
+      "dodgeRate": 0.2
+    },
+    "iterations": 1000,
+    "seed": 42
+  }
+}

@@ -1,0 +1,71 @@
+"""Tests for the DB probe + graceful in-memory fallback."""
+
+from __future__ import annotations
+
+import src.db as db_module
+from src.config import AppConfig
+from src.db import RunHistory, probe_database
+
+
+def test_probe_unreachable_db_returns_false(monkeypatch):
+    # Simulate an unreachable DB deterministically (no real network/TCP timeout):
+    # make engine creation raise, exercising the except -> fallback branch.
+    def boom(*args, **kwargs):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr("sqlalchemy.create_engine", boom)
+    cfg = AppConfig(
+        DATABASE_URL="postgresql+psycopg://postgres:postgres@localhost:5432/none"
+    )
+    result = probe_database(cfg)
+    assert result is False
+    assert db_module.db_available is False
+
+
+def test_connect_timeout_args_for_postgres():
+    args = db_module._connect_timeout_args("postgresql://x", seconds=2)
+    assert args == {"connect_args": {"connect_timeout": 2}}
+
+
+def test_connect_timeout_args_for_sqlite():
+    assert db_module._connect_timeout_args("sqlite:///x.db") == {}
+
+
+def test_run_history_in_memory_fallback(monkeypatch):
+    # Force the in-memory path regardless of any real DB.
+    monkeypatch.setattr(db_module, "db_available", False)
+    history = RunHistory(capacity=3)
+    history.record("combat", {"a": 1})
+    history.record("loot", {"b": 2})
+    recent = history.recent()
+    assert len(recent) == 2
+    # Most recent first.
+    assert recent[0]["kind"] == "loot"
+    assert recent[1]["kind"] == "combat"
+
+
+def test_run_history_respects_capacity(monkeypatch):
+    monkeypatch.setattr(db_module, "db_available", False)
+    history = RunHistory(capacity=2)
+    for i in range(5):
+        history.record("xp", {"i": i})
+    recent = history.recent()
+    assert len(recent) == 2
+    # Only the last two survive the ring buffer.
+    assert recent[0]["summary"]["i"] == 4
+    assert recent[1]["summary"]["i"] == 3
+
+
+def test_run_history_record_never_raises(monkeypatch):
+    monkeypatch.setattr(db_module, "db_available", True)
+
+    # Force the DB path to fail deterministically (no real network) so we verify
+    # record() swallows the error and still buffers in memory.
+    def boom(*args, **kwargs):
+        raise OSError("no database")
+
+    monkeypatch.setattr(db_module, "get_db_manager", boom)
+    history = RunHistory()
+    history.record("combat", {"x": 1})
+    # Should still be retrievable via the in-memory buffer.
+    assert any(r["kind"] == "combat" for r in history.recent())

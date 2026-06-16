@@ -1,37 +1,59 @@
-# Failure Modes & Mitigation - Game Systems Sandbox
+# Failure Modes & Mitigation — Game Systems Sandbox
 
-This document details anticipated failure modes, detection strategies, and mitigation pathways for the Game Systems Sandbox.
-
----
-
-## 1. Infinite Battle Loops (Dodge/Defensive Lock)
-
-- **Cause**: Two fighters are configured with high dodge rates (e.g., `dodgeRate=1.0`) or zero attack power (`attack=0`).
-- **Impact**: The `while` loop in `runBattleSimulation` runs infinitely, causing a thread lock on the Node.js or Python process, freezing the execution thread.
-- **Detection**:
-  - Task execution timeout blocks.
-  - CPU utilization spikes to 100% on a single thread.
-- **Mitigation**: Enforce a maximum round limit (e.g., `maxRounds=1000`) inside the battle loop. If the limit is reached without a winner, terminate the loop and log a draw.
-- **Future Fix**: Validate fighter configurations before starting simulations, rejecting stats where both entities have zero attack values.
+Anticipated failure modes, how they're detected, and how the system responds.
 
 ---
 
-## 2. Misconfigured Loot Table Probability Weights
+## 1. Unwinnable / infinite battles
 
-- **Cause**: A loot table config array contains item probabilities that do not sum to 1.0 (e.g., summing to 0.7 or 1.5).
-- **Impact**:
-  - *Sum < 1.0*: Rolls returning values between the sum and 1.0 yield `null` (no drop), which may be unintended.
-  - *Sum > 1.0*: Items placed at the end of the array can never be selected, as the random roller matches early boundaries first.
-- **Detection**: Running simulations showing unequal distribution curves or complete absence of rare items in log runs.
-- **Mitigation**: The loot roller returns `null` gracefully when no item is selected, preventing crash exceptions.
-- **Future Fix**: Implement a validation helper that checks loot table weights, throwing warnings if the sum diverges from 1.0.
+- **Cause**: Two fighters with `dodgeRate = 1.0`, `attack = 0`, or mutual defense ≥ attack — neither can land a killing blow.
+- **Impact (naive)**: The `while` loop in `runBattleSimulation` never terminates, pinning a CPU core.
+- **Mitigation (implemented)**: A `MAX_ROUNDS = 1000` cap. If reached with both alive, the fight is recorded as a **draw** (`draws++`), and `winRateF1` is computed over decided fights only. Covered by `tests/monte_carlo.test.ts::records a draw when neither fighter can kill the other`.
 
----
+## 2. Misconfigured loot weights
 
-## 3. Numeric Overflow in Exponential Curves
+- **Cause**: A loot table whose `chance` values don't sum to 1.0.
+- **Impact**: *Sum < 1.0* leaves a legitimate "no-drop" gap; *sum > 1.0* makes trailing items unreachable.
+- **Mitigation (implemented)**: `rollLoot` returns `null` for the no-drop case (never throws); `rollLootMany` reports a `__none__` bucket so designers can *see* the gap. The strict `roll < accumulated` comparison ensures a zero-chance item is never selected.
 
-- **Cause**: Evaluating experience thresholds for extremely high character levels (e.g. `level=1000000`) using exponential formulas.
-- **Impact**: Return values exceed maximum safe integer limits (`Number.MAX_SAFE_INTEGER` in JavaScript), resulting in precision loss or infinity returns.
-- **Detection**: API queries return values equal to `Infinity` or negative integers due to overflow conditions.
-- **Mitigation**: Limit level inputs to standard RPG ranges (e.g. max level 100) inside validation schemas.
-- **Future Fix**: Use arbitrary-precision libraries (e.g. `BigInt` in JavaScript) if massive leveling scales are required.
+## 3. Numeric overflow in XP curves
+
+- **Cause**: `calculateXpThreshold(level)` for absurd levels (e.g. 1e6).
+- **Impact**: Values approach `Number.MAX_SAFE_INTEGER`, losing precision.
+- **Mitigation (implemented)**: The API caps `level`/`max_level` via Pydantic (`max_level ≤ 1000`). The math itself is pure and side-effect-free, so a bad value can't corrupt state.
+
+## 4. TypeScript runtime unavailable
+
+- **Cause**: Node/`tsx` not installed, or `TSX_COMMAND` misconfigured.
+- **Impact**: The subprocess spawn fails.
+- **Mitigation (implemented)**: `bridge.run_ts_script` catches `FileNotFoundError` and raises `ExternalServiceError` → HTTP **502** with a clear message, rather than a 500/stack trace. The bridge auto-detects the local `tsx` binary and resolves Windows `.cmd` shims. API tests cover this via `test_missing_node_maps_to_external_service_error`.
+
+## 5. Simulator subprocess hangs or crashes
+
+- **Cause**: A pathological input causes a long run, or the runner throws.
+- **Impact (naive)**: The request blocks indefinitely.
+- **Mitigation (implemented)**: Every subprocess call has a `timeout` (default 30s) → `ExternalServiceError` on `TimeoutExpired`. Non-zero exit codes surface stderr as a 502. Non-JSON stdout is caught and reported. Iteration/round counts are bounded by Pydantic so the input can't be pathologically large in the first place.
+
+## 6. Database unreachable
+
+- **Cause**: No PostgreSQL running (the common offline case).
+- **Impact**: Run history can't persist.
+- **Mitigation (implemented)**: A startup probe with a short connect timeout (~1s, ~2s worst case for dual-stack `localhost`) flips `db_available` to `False` and the app uses an in-memory ring buffer. `/runs` and `record()` work either way. The health endpoint reports the DB as `offline` without failing requests. Covered by `tests/test_db.py`.
+
+## 7. Analytics stack unreachable (telemetry)
+
+- **Cause**: The `real-time-analytics-stack` is down or unconfigured.
+- **Impact**: Telemetry events can't be delivered.
+- **Mitigation (implemented)**: Emission is **best-effort** — `TelemetryEmitter.emit` swallows every exception, retries at most once, and returns `False`. Disabled by default. A simulation never fails because telemetry failed. Covered by `tests/test_telemetry.py`.
+
+## 8. Celery broker absent
+
+- **Cause**: No Redis broker for background tasks.
+- **Impact**: `simulate_monte_carlo_batch` / `compare_balance_batch` can't be dispatched.
+- **Mitigation (implemented)**: The Celery app is built with `shared_core.tasks.create_celery_app`, which imports with **no broker**. `GET /health/worker` catches connection errors and reports `degraded` instead of erroring. The synchronous simulator endpoints are unaffected.
+
+## 9. Invalid preset / config input
+
+- **Cause**: Malformed JSON, missing `kind`/`params`, unsafe preset name (path traversal).
+- **Impact (naive)**: Corrupt files or a 500.
+- **Mitigation (implemented)**: `validate_config` enforces a schema and a strict name regex (`[A-Za-z0-9_-]+`), blocking path traversal. Bad input → `ValidationError` (400); missing preset → `NotFoundError` (404). Corrupt files in `configs/` are skipped during listing, not fatal.

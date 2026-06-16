@@ -1,0 +1,16 @@
+{
+  "name": "common_loot_table",
+  "kind": "loot",
+  "description": "Standard mob drop table with a 9% no-drop gap (chances sum to 0.91). Legendary orb is a 1-in-100 chase item.",
+  "params": {
+    "table": [
+      { "id": "gold_coin", "chance": 0.5 },
+      { "id": "iron_sword", "chance": 0.25 },
+      { "id": "health_potion", "chance": 0.1 },
+      { "id": "rare_shield", "chance": 0.05 },
+      { "id": "legendary_orb", "chance": 0.01 }
+    ],
+    "rolls": 1000,
+    "seed": 42
+  }
+}

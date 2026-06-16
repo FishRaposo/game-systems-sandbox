@@ -1,16 +1,19 @@
-.PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck
+.PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate
 
 install:
-	pip install -e ../shared-core
-	pip install -r requirements.txt
+	pip install -e "../shared-core[dev]"
+	pip install -e ".[dev]"
 	npm install
 
 dev:
-	python src/main.py
+	python -m uvicorn src.main:app --reload --port 8000
 
 test:
 	pytest
 	npm test
+
+migrate:
+	alembic upgrade head
 
 ts-test:
 	npx vitest run
@@ -19,10 +22,10 @@ ts-typecheck:
 	npx tsc --noEmit
 
 lint:
-	ruff check .
+	ruff check src tests examples
 
 format:
-	ruff format .
+	ruff format src tests examples
 
 typecheck:
 	pyright src/

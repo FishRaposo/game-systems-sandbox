@@ -1,14 +1,17 @@
-# Architectural Design - Game Systems Sandbox
+# Architecture — Game Systems Sandbox
 
-This document details the architectural layout, component maps, and execution lifecycles of the Game Systems Sandbox.
+This document details the architectural layout, component map, and execution lifecycle of the Game Systems Sandbox.
 
 ---
 
 ## 1. System Overview
 
-The sandbox operates as a hybrid architecture:
-1. **TypeScript Simulation Core (`src/simulators/`)**: Focuses on performance-critical math computations, probability distributions (loot), and Monte Carlo iterations.
-2. **Python API Backend (`src/main.py`)**: Integrates the simulator into the shared microservice cluster. It exposes metrics query routes and connects to Redis and PostgreSQL.
+The sandbox is a **polyglot, offline-first** service:
+
+1. **TypeScript simulation core (`src/simulators/`)** — the single source of truth for the game math: a seeded PRNG plus combat, loot, XP, Monte Carlo, economy, and balance-comparison modules. Each module has a paired `*_runner.ts` that reads a JSON argument and prints a JSON result, making it invokable as a CLI.
+2. **Python API backend (`src/main.py`)** — a FastAPI service that bridges to the TS runners, validates input with Pydantic, manages a preset library and config import/export, records run history, and emits best-effort telemetry. It reuses the `shared-core` spine for config, logging, errors, health, database, redis, HTTP clients, and Celery.
+
+Everything runs with **no API keys, no database, and no network**. Optional backends (PostgreSQL, the analytics stack, a Celery broker) light up automatically when reachable and degrade gracefully otherwise.
 
 ---
 
@@ -16,59 +19,86 @@ The sandbox operates as a hybrid architecture:
 
 ```mermaid
 graph TD
-    subgraph Client/Dev Runner
-        Demo[npm run demo] --> TS[TypeScript Engine]
-        TS --> Combat[combat.ts]
-        TS --> Loot[loot.ts]
-        TS --> MC[monte_carlo.ts]
-        TS --> XP[xp.ts]
+    subgraph TS["TypeScript engine (src/simulators)"]
+        RNG[rng.ts<br/>seeded mulberry32]
+        Combat[combat.ts] --> RNG
+        Loot[loot.ts] --> RNG
+        XP[xp.ts]
+        MC[monte_carlo.ts] --> Combat
+        Econ[economy.ts] --> RNG
+        Bal[balance.ts] --> MC
     end
 
-    subgraph Service API src/
-        APIServer[main.py FastAPI] --> Config[config.py]
+    subgraph API["Python API (src/)"]
+        Main[main.py<br/>FastAPI] --> Bridge[bridge.py]
+        Main --> Presets[presets.py]
+        Main --> History[db.py<br/>RunHistory]
+        Main --> Telemetry[telemetry.py]
+        Main --> Config[config.py]
+        Worker[worker.py<br/>Celery] --> Bridge
     end
 
-    subgraph Infrastructure
-        APIServer --> DB[PostgreSQL]
-        APIServer --> Redis[Redis]
-    end
+    Bridge -->|subprocess + JSON| TS
+    History -->|2s probe, else memory| DB[(PostgreSQL)]
+    Telemetry -->|POST /events| RTAS[real-time-analytics-stack]
 ```
 
 ---
 
-## 3. Monte Carlo Simulation Sequence
+## 3. Request Lifecycle: `POST /simulate/economy`
 
 ```mermaid
 sequenceDiagram
-    participant Runner as npm run demo / test_runner
-    participant MC as monte_carlo.ts
-    participant Combat as combat.ts
+    participant Client
+    participant API as FastAPI (main.py)
+    participant Bridge as bridge.py
+    participant TS as economy_runner.ts
+    participant Hist as RunHistory
+    participant Tel as Telemetry
 
-    Runner->>MC: runBattleSimulation(Fighter1, Fighter2, simulations=1000)
-    loop i = 0 to 1000
-        MC->>MC: Clone Fighter states
-        loop hp > 0 for both
-            MC->>Combat: simulateRound(F1, F2)
-            Combat-->>MC: Round outcome string & modified HP
-            Note over MC: Check HP limits
-            MC->>Combat: simulateRound(F2, F1)
-            Combat-->>MC: Round outcome string & modified HP
-        end
-        Note over MC: Increment winner count
-    end
-    MC-->>Runner: Win/Loss distributions (Fighter 1 Wins, Fighter 2 Wins)
+    Client->>API: POST /simulate/economy {config, rounds, seed}
+    API->>API: Pydantic validation (bounds on rates, rounds)
+    API->>Bridge: simulate_economy(config, rounds, seed)
+    Bridge->>TS: spawn `tsx economy_runner.ts '<json>'`
+    TS->>TS: simulateEconomy() with seeded RNG
+    TS-->>Bridge: JSON {rounds[], priceIndex, totalInflation, ...}
+    Bridge-->>API: parsed dict (or ExternalServiceError → 502)
+    API->>Hist: record("economy", summary)  %% DB or in-memory
+    API-)Tel: emit("simulation.economy")    %% best-effort, fire-and-forget
+    API-->>Client: 200 JSON result
 ```
 
 ---
 
-## 4. Component Breakdown
+## 4. The Bridge
 
-### 4.1 TypeScript Math Engine
-- **`combat.ts`**: Implements turn-based calculations. Evaluates random outcomes for dodge checks and critical hits before applying damage.
-- **`loot.ts`**: Resolves items from a weighted array configuration using cumulative chance selection bounds.
-- **`monte_carlo.ts`**: Runs nested loops simulating complete battle sequences. It isolates entities via deep-copying to run independent combat executions.
-- **`xp.ts`**: Calculates leveling targets using exponential curves.
+`bridge.py` is the seam between the two languages.
 
-### 4.2 Python API Server (`src/main.py`)
-- **FastAPI**: Runs a standardized microservice API checking connection health of shared systems.
-- **Integrations**: Connects to `shared-core` database pooling and structured logging.
+- **Dispatch table** (`RUNNERS`) maps a logical simulator name to its `*_runner.ts`. `run_simulator(kind, args)` is the generic entry point; typed wrappers (`simulate_combat`, `compare_balance`, …) shape arguments.
+- **Runner resolution** auto-detects the fastest `tsx` (project-local `node_modules/.bin/tsx`, ~3× faster than `npx tsx`) and resolves Windows `.cmd` shims via `shutil.which`.
+- **Robust parsing** reads the last non-empty stdout line as JSON, so tooling noise doesn't break results.
+- **Error mapping** turns non-zero exits, timeouts, missing runtimes, and non-JSON output into `ExternalServiceError` (HTTP 502) via the shared error handler.
+
+Why subprocess and not a port? It keeps one tested implementation of the game math (also runnable in a browser) and demonstrates a realistic polyglot integration. The cost is process-spawn latency, documented as a known limitation.
+
+---
+
+## 5. Determinism
+
+All randomness flows through `rng.ts` (a `mulberry32` PRNG). Every simulator accepts an optional `seed`; the runners echo the resolved seed back. This is what makes:
+
+- **Balance comparisons** valid — config A and config B run under the *same* seed, so the only variable is the config.
+- **Golden tests** possible — seeded combat output, Monte Carlo distributions, and economy trajectories are pinned in both the Vitest and Pytest suites.
+
+---
+
+## 6. Persistence & Telemetry (both optional)
+
+- **Run history** (`src/db.py`): on startup a 2-second `SELECT 1` probe decides the backend. Reachable → records `SimulationRun` rows to PostgreSQL (schema via Alembic). Unreachable → a capped in-memory ring buffer. `GET /runs` reads whichever is active.
+- **Telemetry** (`src/telemetry.py`): when `TELEMETRY_ENABLED`, each run POSTs an event to the analytics stack `/events` endpoint through `shared_core.clients.BaseHTTPClient`. Disabled by default and a no-op on any failure — telemetry never breaks a simulation.
+
+---
+
+## 7. Background Work
+
+`src/worker.py` builds a Celery app via `shared_core.tasks.create_celery_app` (importable with **no broker running**). `simulate_monte_carlo_batch` and `compare_balance_batch` let heavy sweeps run off the request path when a Redis broker is available.

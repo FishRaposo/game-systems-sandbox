@@ -1,0 +1,135 @@
+"""Preset library and config import/export.
+
+Presets are JSON documents under ``configs/`` describing a ready-to-run
+simulation (a ``kind`` such as ``combat``/``loot``/``xp``/``economy``/``balance``
+plus its ``params``). The API can list them, fetch one, and save new ones, so a
+dashboard can offer a "load preset" dropdown and let users share configs.
+
+Import/export are intentionally thin: a config *is* JSON, so export is a
+normalized dump and import is a validated parse. Validation keeps obviously bad
+documents (missing ``kind`` or ``params``) out of the simulators.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from shared_core.errors import NotFoundError, ValidationError
+
+VALID_KINDS = {"combat", "monte-carlo", "loot", "xp", "economy", "balance"}
+
+_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+
+
+class PresetStore:
+    """File-backed store of JSON simulation presets."""
+
+    def __init__(self, presets_dir: str | Path = "configs") -> None:
+        self.dir = Path(presets_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    # --- listing / loading -------------------------------------------------
+    def list_presets(self) -> list[dict[str, Any]]:
+        """Return preset summaries (name, kind, description) sorted by name."""
+        summaries: list[dict[str, Any]] = []
+        for path in sorted(self.dir.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            summaries.append(
+                {
+                    "name": data.get("name", path.stem),
+                    "kind": data.get("kind", "unknown"),
+                    "description": data.get("description", ""),
+                }
+            )
+        return summaries
+
+    def get_preset(self, name: str) -> dict[str, Any]:
+        """Load a single preset by name. Raises NotFoundError if missing."""
+        path = self._path_for(name)
+        if not path.exists():
+            raise NotFoundError(f"Preset '{name}' not found")
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as exc:
+            raise ValidationError(f"Preset '{name}' is not valid JSON: {exc}") from exc
+
+    # --- saving ------------------------------------------------------------
+    def save_preset(self, preset: dict[str, Any]) -> dict[str, Any]:
+        """Validate and persist a preset, returning the stored document."""
+        normalized = validate_config(preset)
+        path = self._path_for(normalized["name"])
+        path.write_text(
+            json.dumps(normalized, indent=2, sort_keys=False) + "\n",
+            encoding="utf-8",
+        )
+        return normalized
+
+    def _path_for(self, name: str) -> Path:
+        if not name or not _NAME_RE.match(name):
+            raise ValidationError(
+                "Preset name must be non-empty and contain only letters, "
+                "digits, hyphens, or underscores"
+            )
+        return self.dir / f"{name}.json"
+
+
+def validate_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Validate a preset/config document and return a normalized copy.
+
+    A valid document has a ``name``, a ``kind`` in :data:`VALID_KINDS`, and a
+    ``params`` object. ``description`` is optional. Raises
+    :class:`shared_core.errors.ValidationError` on any problem.
+    """
+    if not isinstance(config, dict):
+        raise ValidationError("Config must be a JSON object")
+
+    name = config.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ValidationError(
+            "Config 'name' is required and must be a non-empty string"
+        )
+    if not _NAME_RE.match(name):
+        raise ValidationError(
+            "Config 'name' may only contain letters, digits, hyphens, underscores"
+        )
+
+    kind = config.get("kind")
+    if kind not in VALID_KINDS:
+        raise ValidationError(
+            f"Config 'kind' must be one of {sorted(VALID_KINDS)}, got {kind!r}"
+        )
+
+    params = config.get("params")
+    if not isinstance(params, dict):
+        raise ValidationError("Config 'params' is required and must be an object")
+
+    return {
+        "name": name,
+        "kind": kind,
+        "description": config.get("description", ""),
+        "params": params,
+    }
+
+
+def export_config(config: dict[str, Any]) -> str:
+    """Serialize a (validated) config to a pretty JSON string for download."""
+    normalized = validate_config(config)
+    return json.dumps(normalized, indent=2, sort_keys=False)
+
+
+def import_config(raw: str | dict[str, Any]) -> dict[str, Any]:
+    """Parse and validate a config from a JSON string or dict."""
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValidationError(f"Invalid JSON: {exc}") from exc
+    else:
+        data = raw
+    return validate_config(data)
