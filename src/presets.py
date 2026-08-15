@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from shared_core.errors import NotFoundError, ValidationError
+from src.internal.vendor_core.errors import NotFoundError, ValidationError
 
 VALID_KINDS = {"combat", "monte-carlo", "loot", "xp", "economy", "balance"}
 

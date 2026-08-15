@@ -36,7 +36,6 @@ Run from the repository root.
 
 **Python** (use the project venv, e.g. `.venv/Scripts/python`):
 ```bash
-python -m pip install -e "../shared-core[dev]"   # shared spine
 python -m pip install -e ".[dev]"                 # this project
 python -m ruff format src tests examples
 python -m ruff check src tests examples

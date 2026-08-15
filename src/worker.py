@@ -2,7 +2,7 @@
 
 Heavy Monte-Carlo sweeps and balance experiments can be pushed onto a Celery
 queue instead of blocking an HTTP request. The app is built with
-:func:`shared_core.tasks.create_celery_app`, which is importable with **no
+:func:`src.internal.vendor_core.tasks.create_celery_app`, which is importable with **no
 broker running** (the broker is only contacted when a task is actually
 dispatched), so this module imports cleanly in tests and offline.
 
@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from shared_core.tasks import create_celery_app
-
 from src.config import AppConfig
+from src.internal.vendor_core.tasks import create_celery_app
 
 config = AppConfig()
 

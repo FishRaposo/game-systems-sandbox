@@ -11,7 +11,7 @@ and return ``False`` — no exception escapes. Emission is also globally disable
 unless ``TELEMETRY_ENABLED`` is true, so the default offline experience makes no
 network calls at all.
 
-Built on :class:`shared_core.clients.BaseHTTPClient` for correlation-ID
+Built on the private compatibility core's :class:`BaseHTTPClient` for correlation-ID
 forwarding and retry/backoff consistency with the rest of the portfolio.
 """
 
@@ -21,7 +21,8 @@ import time
 from typing import Any, Optional
 
 from loguru import logger
-from shared_core.clients import BaseHTTPClient
+
+from src.internal.vendor_core.clients import BaseHTTPClient
 
 
 class TelemetryEmitter:

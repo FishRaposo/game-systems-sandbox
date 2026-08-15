@@ -22,15 +22,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from loguru import logger
 from pydantic import BaseModel, Field
-from shared_core.database import DatabaseManager
-from shared_core.errors import BaseApplicationError, application_error_handler
-from shared_core.health import check_health
-from shared_core.logging import RequestLoggingMiddleware, setup_logging
-from shared_core.redis import RedisManager
 
 from src import bridge
 from src.config import AppConfig
 from src.db import RunHistory, probe_database
+from src.internal.vendor_core.database import DatabaseManager
+from src.internal.vendor_core.errors import (
+    BaseApplicationError,
+    application_error_handler,
+)
+from src.internal.vendor_core.health import check_health
+from src.internal.vendor_core.logging import RequestLoggingMiddleware, setup_logging
+from src.internal.vendor_core.redis import RedisManager
 from src.presets import PresetStore, export_config, import_config
 from src.telemetry import TelemetryEmitter
 

@@ -10,7 +10,8 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
-from shared_core.errors import ExternalServiceError
+
+from src.internal.vendor_core.errors import ExternalServiceError
 
 WARRIOR = {
     "name": "Warrior",

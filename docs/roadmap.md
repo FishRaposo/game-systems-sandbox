@@ -22,7 +22,7 @@
 - **Preset library** — JSON presets under `configs/` (list/get/save) + validated config import/export.
 - **Telemetry** — best-effort event emission to the real-time-analytics-stack.
 - **Graceful persistence** — PostgreSQL run history with a 2s probe and in-memory fallback; Alembic migrations.
-- **Background work** — Celery tasks for batched sweeps via `shared_core.tasks`.
+- **Background work** — Celery tasks for batched sweeps via `src.internal.vendor_core.tasks`.
 - Full API surface (simulate/balance/presets/config/runs/health) ready for a dashboard.
 
 ## Milestone 3 — Interactive dashboard (planned)

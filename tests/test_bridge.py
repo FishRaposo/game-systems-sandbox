@@ -10,9 +10,9 @@ import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
-from shared_core.errors import ExternalServiceError, ValidationError
 
 from src import bridge
+from src.internal.vendor_core.errors import ExternalServiceError, ValidationError
 
 
 def _proc(returncode=0, stdout="{}", stderr=""):

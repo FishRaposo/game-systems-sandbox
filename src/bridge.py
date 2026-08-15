@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from loguru import logger
-from shared_core.errors import ExternalServiceError, ValidationError
+
+from src.internal.vendor_core.errors import ExternalServiceError, ValidationError
 
 SRC_DIR = Path(__file__).resolve().parent
 SIMULATORS_DIR = SRC_DIR / "simulators"

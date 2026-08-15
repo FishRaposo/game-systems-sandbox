@@ -1,7 +1,6 @@
 .PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate
 
 install:
-	pip install -e "../shared-core[dev]"
 	pip install -e ".[dev]"
 	npm install
 

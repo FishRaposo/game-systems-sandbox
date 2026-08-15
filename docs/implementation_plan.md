@@ -21,12 +21,12 @@ The repository is structured as a standalone project conforming to operator work
 * **`src/main.py`**: Python FastAPI wrapper executing simulators and reporting balance telemetry outputs.
 
 ### 2.2 Shared Core Dependencies
-This service imports standard layers from `shared-core` (sibling dependency library):
-* `shared_core.config.BaseAppConfig`: Settings parsing, reading configs from `.env`.
-* `shared_core.database.DatabaseManager`: SQL database engine instantiation and session factories.
-* `shared_core.redis.RedisManager`: Caching connections and health checks.
-* `shared_core.logging.setup_logging`: Structured log formats and correlation ID tracing.
-* `shared_core.errors.BaseApplicationError`: Exception mapping and global handlers.
+This service imports standard layers from `private compatibility core` (sibling dependency library):
+* `src.internal.vendor_core.config.BaseAppConfig`: Settings parsing, reading configs from `.env`.
+* `src.internal.vendor_core.database.DatabaseManager`: SQL database engine instantiation and session factories.
+* `src.internal.vendor_core.redis.RedisManager`: Caching connections and health checks.
+* `src.internal.vendor_core.logging.setup_logging`: Structured log formats and correlation ID tracing.
+* `src.internal.vendor_core.errors.BaseApplicationError`: Exception mapping and global handlers.
 
 ---
 

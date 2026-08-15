@@ -16,10 +16,10 @@ from collections import deque
 from typing import Any, Optional
 
 from loguru import logger
-from shared_core.database import DatabaseManager
 from sqlalchemy import text
 
 from src.config import AppConfig
+from src.internal.vendor_core.database import DatabaseManager
 
 # Shared probe result so API + worker agree on the active backend.
 db_available: bool = False

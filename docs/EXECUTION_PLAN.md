@@ -46,10 +46,10 @@ what was built and why, in the order it was built.
 - Rewrote `bridge.py`: generic `run_simulator` dispatch, fast `tsx` auto-detection,
   Windows `.cmd` resolution, robust JSON parsing, typed error mapping.
 - **New** `presets.py` — file-backed preset store + config validate/import/export.
-- **New** `telemetry.py` — best-effort emitter on `shared_core.clients.BaseHTTPClient`.
+- **New** `telemetry.py` — best-effort emitter on `src.internal.vendor_core.clients.BaseHTTPClient`.
 - **New** `db.py` — 2s DB probe, in-memory fallback, `RunHistory` facade.
 - **New** `models.py` — `SimulationRun` on the shared `Base`.
-- **New** `worker.py` — Celery app via `shared_core.tasks.create_celery_app` with
+- **New** `worker.py` — Celery app via `src.internal.vendor_core.tasks.create_celery_app` with
   batched Monte-Carlo / balance tasks.
 - Added `configs/` presets (combat, loot, xp, two economies) and `alembic/`.
 

@@ -37,7 +37,7 @@ This service **deliberately spawns child processes** (`tsx` running the TypeScri
 
 ## 5. Secrets & configuration
 
-- All configuration comes from environment variables / `.env` via `shared_core.config.BaseAppConfig`; secrets use `SecretStr`.
+- All configuration comes from environment variables / `.env` via `src.internal.vendor_core.config.BaseAppConfig`; secrets use `SecretStr`.
 - No API keys are required to run. The app makes **no outbound network calls by default** — telemetry is opt-in (`TELEMETRY_ENABLED`) and best-effort.
 
 ## 6. Operational notes

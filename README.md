@@ -29,7 +29,7 @@ Everything runs **offline-first**: no API keys, no database, and no network are 
 - **Balance comparison** *(new)* — `compareBalance(A, B, n, seed)` runs the same experiment under the **same seed** for two configs and diffs win rate, draws, and fight length, with a plain-language verdict.
 - **Preset library + import/export** *(new)* — JSON presets under `configs/` (load/list/save) plus validated config import/export, so configurations are shareable.
 - **Python ↔ TypeScript bridge** — `src/bridge.py` invokes the TS runners via subprocess, auto-detecting the fastest `tsx` runner and mapping failures to structured HTTP 502s.
-- **Best-effort telemetry** *(new)* — each run can POST an event to the `real-time-analytics-stack` `/events` endpoint via `shared_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
+- **Best-effort telemetry** *(new)* — each run can POST an event to the `real-time-analytics-stack` `/events` endpoint via `src.internal.vendor_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
 - **Graceful persistence** — run history records to PostgreSQL when reachable (2-second probe), else an in-memory ring buffer, so tests and demos never need a database.
 
 ## Architecture
@@ -54,9 +54,9 @@ graph TD
     Loot --> RNG
     Econ --> RNG
 
-    History -->|"2s probe, else in-memory"| DB[("PostgreSQL\nshared-core")]
+    History -->|"2s probe, else in-memory"| DB[("PostgreSQL\nprivate compatibility core")]
     Telemetry -->|"POST /events"| RTAS["real-time-analytics-stack"]
-    API --> Worker["Celery worker — src/worker.py\n(shared_core.tasks)"]
+    API --> Worker["Celery worker — src/worker.py\n(src.internal.vendor_core.tasks)"]
 
     classDef ts fill:#3178c6,color:#fff;
     classDef opt fill:#888,color:#fff,stroke-dasharray: 4;
@@ -73,9 +73,9 @@ The dashed nodes (database, analytics stack, Celery worker) are all optional —
 | Simulation engine | TypeScript 5, executed with `tsx` |
 | Determinism | `mulberry32` seeded PRNG (`src/simulators/rng.ts`) |
 | API | Python 3.10+, FastAPI, Pydantic v2 |
-| Shared spine | `shared-core` v1.3.0 (config, logging, errors, health, DB, redis, clients, tasks, testing) |
+| Shared spine | `private compatibility core` v1.3.0 (config, logging, errors, health, DB, redis, clients, tasks, testing) |
 | Persistence | SQLAlchemy + PostgreSQL (optional), Alembic migrations |
-| Background work | Celery via `shared_core.tasks.create_celery_app` |
+| Background work | Celery via `src.internal.vendor_core.tasks.create_celery_app` |
 | Telemetry sink | `real-time-analytics-stack` `/events` (optional) |
 | Tests | Vitest (TS), Pytest + pytest-asyncio (Python) |
 
@@ -100,7 +100,7 @@ game-systems-sandbox/
 │   ├── db.py                  # DB probe + in-memory fallback + run history
 │   ├── models.py              # SQLAlchemy run-history model
 │   ├── worker.py              # Celery tasks (batched sims)
-│   ├── config.py              # AppConfig (extends shared-core)
+│   ├── config.py              # AppConfig (extends private compatibility core)
 │   └── errors.py              # Error re-exports
 ├── configs/                   # JSON presets (combat, loot, xp, economy)
 ├── alembic/                   # DB migrations
@@ -118,9 +118,8 @@ No database, keys, or network are required for tests or the demo — only Node.j
 # 1. TypeScript dependencies
 npm install
 
-# 2. Python environment + shared-core + project
+# 2. Python environment + private compatibility core + project
 python -m venv .venv
-.venv/Scripts/python -m pip install -e "../shared-core[dev]"   # sibling checkout
 .venv/Scripts/python -m pip install -e ".[dev]"
 
 # 3. (optional) Postgres + Redis for persistence / workers
@@ -131,7 +130,7 @@ make docker-up
 
 - Python 3.10+
 - Node.js 18+ and npm
-- `shared-core` available as a sibling directory (or pip-installable)
+- `private compatibility core` available as a sibling directory (or pip-installable)
 - Docker + Docker Compose *(optional — only for persistence/workers)*
 
 ## Demo

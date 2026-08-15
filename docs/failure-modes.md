@@ -50,7 +50,7 @@ Anticipated failure modes, how they're detected, and how the system responds.
 
 - **Cause**: No Redis broker for background tasks.
 - **Impact**: `simulate_monte_carlo_batch` / `compare_balance_batch` can't be dispatched.
-- **Mitigation (implemented)**: The Celery app is built with `shared_core.tasks.create_celery_app`, which imports with **no broker**. `GET /health/worker` catches connection errors and reports `degraded` instead of erroring. The synchronous simulator endpoints are unaffected.
+- **Mitigation (implemented)**: The Celery app is built with `src.internal.vendor_core.tasks.create_celery_app`, which imports with **no broker**. `GET /health/worker` catches connection errors and reports `degraded` instead of erroring. The synchronous simulator endpoints are unaffected.
 
 ## 9. Invalid preset / config input
 

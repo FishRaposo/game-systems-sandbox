@@ -42,7 +42,7 @@ Design choices and trade-offs behind the sandbox.
 
 ## 7. Best-effort, fire-and-forget telemetry
 
-- **Decision**: Emit simulation events to the `real-time-analytics-stack` via `shared_core.clients.BaseHTTPClient`, swallowing every failure and never retrying beyond one attempt.
+- **Decision**: Emit simulation events to the `real-time-analytics-stack` via `src.internal.vendor_core.clients.BaseHTTPClient`, swallowing every failure and never retrying beyond one attempt.
 - **Rationale**: Observability must never break or slow a simulation. Disabled by default so the offline path makes zero network calls.
 - **Trade-off**: Delivery isn't guaranteed — acceptable for analytics.
 

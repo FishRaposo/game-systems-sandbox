@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from shared_core.errors import NotFoundError, ValidationError
 
+from src.internal.vendor_core.errors import NotFoundError, ValidationError
 from src.presets import (
     PresetStore,
     export_config,

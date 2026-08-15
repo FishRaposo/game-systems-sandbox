@@ -2,7 +2,7 @@ import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from shared_core.database import Base
+from src.internal.vendor_core.database import Base
 from sqlalchemy import create_engine
 
 from alembic import context
