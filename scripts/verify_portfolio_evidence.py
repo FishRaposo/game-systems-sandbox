@@ -35,6 +35,18 @@ REQUIRED_NORMALIZATION = {
     "secrets",
     "timestamps",
 }
+EXPECTED_FRONTEND_FIXTURES = {
+    "fixture_schema_assertion": "passed",
+    "required_exports": [
+        "createRng",
+        "mockCombat",
+        "mockLoot",
+        "mockMonteCarlo",
+        "MOCK_PRESETS",
+        "MOCK_RUNS",
+    ],
+    "runtime": "static-contract-validated",
+}
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1]
     / "artifacts"
@@ -461,27 +473,10 @@ def _validate_compatibility(compatibility: dict[str, Any]) -> None:
         {"fixture_schema_assertion", "required_exports", "runtime"},
         "report compatibility frontend_fixtures",
     )
-    _require_type(
-        frontend["fixture_schema_assertion"],
-        str,
-        "report compatibility frontend_fixtures",
-        "fixture_schema_assertion",
-    )
-    _require_type(
-        frontend["runtime"], str, "report compatibility frontend_fixtures", "runtime"
-    )
-    _require_type(
-        frontend["required_exports"],
-        list,
-        "report compatibility frontend_fixtures",
-        "required_exports",
-    )
-    if not frontend["required_exports"] or not all(
-        isinstance(name, str) for name in frontend["required_exports"]
-    ):
+    if frontend != EXPECTED_FRONTEND_FIXTURES:
         raise _semantic_error(
             "report compatibility frontend_fixtures",
-            "required_exports must be string names",
+            "must match the canonical static frontend fixture contract",
         )
 
 

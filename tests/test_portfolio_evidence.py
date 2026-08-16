@@ -369,6 +369,28 @@ def test_verifier_rejects_malformed_nested_evidence(
         verify_portfolio_evidence.verify_bundle(bundle)
 
 
+def test_verifier_rejects_false_frontend_runtime_claim(tmp_path: Path) -> None:
+    bundle = portfolio_demo.generate_bundle(tmp_path / "evidence")
+    report = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    report["compatibility"]["frontend_fixtures"]["runtime"] = (
+        "frontend-runtime-executed"
+    )
+    report_without_hash = dict(report)
+    report_without_hash.pop("reproducibility_hash")
+    report["reproducibility_hash"] = portfolio_demo.sha256_hex(
+        portfolio_demo.canonical_bytes(report_without_hash)
+    )
+    _rewrite_self_consistent_bundle(
+        bundle, report, portfolio_demo._markdown_report(report).encode("utf-8")
+    )
+
+    with pytest.raises(
+        verify_portfolio_evidence.EvidenceVerificationError,
+        match="semantic report compatibility frontend_fixtures",
+    ):
+        verify_portfolio_evidence.verify_bundle(bundle)
+
+
 def test_frontend_contract_fixture_rejects_malformed_json(
     tmp_path: Path, monkeypatch
 ) -> None:
