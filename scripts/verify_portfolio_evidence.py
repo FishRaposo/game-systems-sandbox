@@ -9,6 +9,32 @@ from pathlib import Path
 from typing import Any
 
 REQUIRED_FILES = {"manifest.json", "report.json", "report.md", "checksums.sha256"}
+REQUIRED_SIMULATORS = {
+    "balance",
+    "combat",
+    "economy",
+    "loot",
+    "monte-carlo",
+    "xp",
+}
+REQUIRED_COMPATIBILITY = {
+    "api",
+    "bridge_errors",
+    "celery",
+    "frontend_fixtures",
+    "history",
+    "presets",
+    "telemetry",
+}
+REQUIRED_NORMALIZATION = {
+    "durations",
+    "environment",
+    "ids",
+    "paths",
+    "provider_output",
+    "secrets",
+    "timestamps",
+}
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1]
     / "artifacts"
@@ -109,6 +135,66 @@ def _markdown_report(report: dict[str, Any]) -> bytes:
     return "\n".join(lines).encode("utf-8")
 
 
+def _semantic_error(kind: str, detail: str) -> EvidenceVerificationError:
+    return EvidenceVerificationError(f"semantic {kind} error: {detail}")
+
+
+def _require_exact_keys(value: Any, expected: set[str], kind: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise _semantic_error(kind, "must be an object")
+    if set(value) != expected:
+        raise _semantic_error(kind, f"keys must be {sorted(expected)}")
+    return value
+
+
+def _validate_manifest(manifest: dict[str, Any]) -> None:
+    _require_exact_keys(
+        manifest,
+        {"files", "format_version", "reproducibility_hash"},
+        "manifest",
+    )
+    if manifest["format_version"] != 1:
+        raise _semantic_error("manifest", "format_version must be 1")
+    if not isinstance(manifest["reproducibility_hash"], str):
+        raise _semantic_error("manifest", "reproducibility_hash must be a string")
+    files = _require_exact_keys(
+        manifest["files"], {"report.json", "report.md"}, "manifest"
+    )
+    if not all(
+        isinstance(digest, str) and len(digest) == 64 for digest in files.values()
+    ):
+        raise _semantic_error("manifest", "file digests must be SHA-256 strings")
+
+
+def _validate_report(report: dict[str, Any]) -> None:
+    _require_exact_keys(
+        report,
+        {
+            "compatibility",
+            "format_version",
+            "normalization",
+            "reproducibility_hash",
+            "simulators",
+        },
+        "report",
+    )
+    if report["format_version"] != 1:
+        raise _semantic_error("report", "format_version must be 1")
+    if not isinstance(report["reproducibility_hash"], str):
+        raise _semantic_error("report", "reproducibility_hash must be a string")
+    simulators = _require_exact_keys(
+        report["simulators"], REQUIRED_SIMULATORS, "report"
+    )
+    compatibility = _require_exact_keys(
+        report["compatibility"], REQUIRED_COMPATIBILITY, "report"
+    )
+    _require_exact_keys(report["normalization"], REQUIRED_NORMALIZATION, "report")
+    if not all(isinstance(result, dict) for result in simulators.values()):
+        raise _semantic_error("report", "simulator results must be objects")
+    if not all(isinstance(result, dict) for result in compatibility.values()):
+        raise _semantic_error("report", "compatibility results must be objects")
+
+
 def _verify_layout(root: Path) -> None:
     if not root.is_dir():
         raise EvidenceVerificationError("missing required file: evidence directory")
@@ -155,6 +241,8 @@ def verify_bundle(bundle: Path | str = DEFAULT_OUTPUT) -> str:
     _verify_layout(root)
     manifest = _read_canonical_json(root / "manifest.json")
     report = _read_canonical_json(root / "report.json")
+    _validate_manifest(manifest)
+    _validate_report(report)
     checksums = _read_checksums(root / "checksums.sha256")
     _verify_file_checksums(root, checksums)
     markdown = (root / "report.md").read_bytes()

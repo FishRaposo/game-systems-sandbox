@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -126,3 +129,180 @@ def test_two_offline_runs_have_identical_reproducibility_hashes(tmp_path: Path) 
         first
     ) == verify_portfolio_evidence.verify_bundle(second)
     assert (first / "report.json").read_bytes() == (second / "report.json").read_bytes()
+
+
+def test_contrasting_celery_environment_values_do_not_change_evidence_hash(
+    tmp_path: Path,
+) -> None:
+    script = (
+        "from pathlib import Path\n"
+        "import os\n"
+        "from scripts import portfolio_demo, verify_portfolio_evidence\n"
+        f"output = Path({str(tmp_path)!r}) / 'bundle-'\n"
+        "eager = os.environ['CELERY_TASK_ALWAYS_EAGER']\n"
+        "bundle = portfolio_demo.generate_bundle(output / eager)\n"
+        "print(verify_portfolio_evidence.verify_bundle(bundle))\n"
+    )
+    hashes = []
+    for eager_value in ("false", "true"):
+        environment = {
+            **os.environ,
+            "CELERY_TASK_ALWAYS_EAGER": eager_value,
+            "CELERY_TASK_EAGER_PROPAGATES": eager_value,
+            "CELERY_BROKER_URL": "redis://untrusted.example:6379/0",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=Path(__file__).parents[1],
+            env=environment,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        hashes.append(result.stdout.splitlines()[-1])
+
+    assert hashes[0] == hashes[1]
+
+
+def _rewrite_self_consistent_bundle(
+    bundle: Path, report: dict[str, object], markdown: bytes = b"placeholder\n"
+) -> None:
+    report_without_hash = dict(report)
+    report_without_hash.pop("reproducibility_hash", None)
+    report["reproducibility_hash"] = portfolio_demo.sha256_hex(
+        portfolio_demo.canonical_bytes(report_without_hash)
+    )
+    report_bytes = portfolio_demo.canonical_bytes(report)
+    checksums = {
+        "report.json": portfolio_demo.sha256_hex(report_bytes),
+        "report.md": portfolio_demo.sha256_hex(markdown),
+    }
+    manifest = {
+        "format_version": 1,
+        "reproducibility_hash": report["reproducibility_hash"],
+        "files": checksums,
+    }
+    manifest_bytes = portfolio_demo.canonical_bytes(manifest)
+    checksum_lines = {
+        **checksums,
+        "manifest.json": portfolio_demo.sha256_hex(manifest_bytes),
+    }
+    (bundle / "report.json").write_bytes(report_bytes)
+    (bundle / "report.md").write_bytes(markdown)
+    (bundle / "manifest.json").write_bytes(manifest_bytes)
+    (bundle / "checksums.sha256").write_text(
+        "\n".join(
+            f"{digest}  {name}" for name, digest in sorted(checksum_lines.items())
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "expected"),
+    [
+        ("manifest_version", "semantic manifest"),
+        ("manifest_unknown", "semantic manifest"),
+        ("missing_simulator", "semantic report"),
+        ("missing_compatibility", "semantic report"),
+        ("simulator_shape", "semantic report"),
+    ],
+)
+def test_verifier_rejects_self_consistent_semantic_contract_violations(
+    tmp_path: Path, mutation: str, expected: str
+) -> None:
+    bundle = portfolio_demo.generate_bundle(tmp_path / "evidence")
+    report = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    if mutation == "manifest_version":
+        manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+        manifest["format_version"] = 2
+        manifest_bytes = portfolio_demo.canonical_bytes(manifest)
+        checksums = (bundle / "checksums.sha256").read_text(encoding="utf-8")
+        checksums = checksums.replace(
+            next(
+                line.split("  ")[0]
+                for line in checksums.splitlines()
+                if line.endswith("manifest.json")
+            ),
+            portfolio_demo.sha256_hex(manifest_bytes),
+        )
+        (bundle / "manifest.json").write_bytes(manifest_bytes)
+        (bundle / "checksums.sha256").write_text(
+            checksums, encoding="utf-8", newline="\n"
+        )
+    elif mutation == "manifest_unknown":
+        manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+        manifest["unknown"] = True
+        manifest_bytes = portfolio_demo.canonical_bytes(manifest)
+        checksums = (bundle / "checksums.sha256").read_text(encoding="utf-8")
+        checksums = checksums.replace(
+            next(
+                line.split("  ")[0]
+                for line in checksums.splitlines()
+                if line.endswith("manifest.json")
+            ),
+            portfolio_demo.sha256_hex(manifest_bytes),
+        )
+        (bundle / "manifest.json").write_bytes(manifest_bytes)
+        (bundle / "checksums.sha256").write_text(
+            checksums, encoding="utf-8", newline="\n"
+        )
+    else:
+        if mutation == "missing_simulator":
+            report["simulators"].pop("combat")
+        elif mutation == "missing_compatibility":
+            report["compatibility"].pop("telemetry")
+        else:
+            report["simulators"] = []
+        _rewrite_self_consistent_bundle(bundle, report)
+
+    with pytest.raises(
+        verify_portfolio_evidence.EvidenceVerificationError, match=expected
+    ):
+        verify_portfolio_evidence.verify_bundle(bundle)
+
+
+def test_custom_nonempty_output_is_not_deleted(tmp_path: Path) -> None:
+    output = tmp_path / "custom-output"
+    output.mkdir()
+    sentinel = output / "keep.txt"
+    sentinel.write_text("do not delete\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="empty custom output"):
+        portfolio_demo.generate_bundle(output)
+
+    assert sentinel.read_text(encoding="utf-8") == "do not delete\n"
+
+
+def test_evidence_records_executed_boundary_coverage(tmp_path: Path) -> None:
+    report = json.loads(
+        (
+            portfolio_demo.generate_bundle(tmp_path / "evidence") / "report.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert report["compatibility"]["api"] == {
+        "combat_response_status": 200,
+        "config_import_status": 200,
+        "external_service_error": {"error": "EXTERNAL_SERVICE_ERROR", "status": 502},
+        "preset_list_status": 200,
+        "preset_lookup_status": 200,
+        "runs_status": 200,
+        "telemetry_disabled": True,
+        "validation_error_status": 422,
+    }
+    assert report["compatibility"]["celery"]["eager_task_invoked"] is True
+    assert report["compatibility"]["frontend_fixtures"] == {
+        "fixture_schema_assertion": "passed",
+        "required_exports": [
+            "createRng",
+            "mockCombat",
+            "mockLoot",
+            "mockMonteCarlo",
+            "MOCK_PRESETS",
+            "MOCK_RUNS",
+        ],
+        "runtime": "not-executed-by-offline-evidence",
+    }

@@ -10,10 +10,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import importlib
 import json
+import os
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -26,6 +29,14 @@ DEFAULT_OUTPUT = (
     PROJECT_ROOT / "artifacts" / "portfolio" / "game-systems-sandbox-evidence"
 )
 REQUIRED_FILES = ("manifest.json", "report.json", "report.md", "checksums.sha256")
+OFFLINE_EVIDENCE_ENV = {
+    "CELERY_BROKER_URL": "memory://",
+    "CELERY_RESULT_BACKEND": "cache+memory://",
+    "CELERY_TASK_ALWAYS_EAGER": "true",
+    "CELERY_TASK_EAGER_PROPAGATES": "true",
+    "REDIS_ENABLED": "false",
+    "TELEMETRY_ENABLED": "false",
+}
 SENSITIVE_KEY_PARTS = (
     "authorization",
     "credential",
@@ -61,6 +72,21 @@ def _normalize_newlines(value: Any) -> Any:
 def sha256_hex(content: bytes) -> str:
     """Return a lowercase SHA-256 digest for canonical evidence bytes."""
     return hashlib.sha256(content).hexdigest()
+
+
+@contextmanager
+def _offline_evidence_environment():
+    """Temporarily force the evidence process onto its credential-free mode."""
+    original = {key: os.environ.get(key) for key in OFFLINE_EVIDENCE_ENV}
+    os.environ.update(OFFLINE_EVIDENCE_ENV)
+    try:
+        yield
+    finally:
+        for key, value in original.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 def normalize_evidence(value: Any, key: str = "") -> Any:
@@ -161,11 +187,19 @@ def _api_evidence() -> dict[str, Any]:
     from src import main
     from src.errors import ExternalServiceError
 
-    original_probe = main.probe_database
+    original_probe, original_telemetry = main.probe_database, main.telemetry.enabled
     main.probe_database = lambda *_args, **_kwargs: False
+    main.telemetry.enabled = False
     try:
         with TestClient(main.app) as client:
             success = client.post("/simulate/combat", json=_fixtures()["combat"])
+            client.post("/simulate/monte-carlo", json=_fixtures()["monte-carlo"])
+            preset_list = client.get("/presets")
+            preset_lookup = client.get("/presets/common_loot_table")
+            config_import = client.post(
+                "/config/import", json={"config": preset_lookup.json()}
+            )
+            runs = client.get("/runs")
             with patch.object(
                 main.bridge,
                 "simulate_combat",
@@ -174,16 +208,21 @@ def _api_evidence() -> dict[str, Any]:
                 mapped_error = client.post(
                     "/simulate/combat", json=_fixtures()["combat"]
                 )
+            validation_error = client.post("/simulate/combat", json={})
     finally:
-        main.probe_database = original_probe
+        main.probe_database, main.telemetry.enabled = original_probe, original_telemetry
     return {
         "combat_response_status": success.status_code,
-        "combat_response_keys": sorted(success.json()),
+        "preset_list_status": preset_list.status_code,
+        "preset_lookup_status": preset_lookup.status_code,
+        "config_import_status": config_import.status_code,
+        "runs_status": runs.status_code,
+        "telemetry_disabled": True,
         "external_service_error": {
             "status": mapped_error.status_code,
             "error": mapped_error.json().get("error"),
         },
-        "validation_error_status": client_response_status_for_invalid_combat(),
+        "validation_error_status": validation_error.status_code,
     }
 
 
@@ -207,23 +246,60 @@ def _bridge_error_evidence() -> dict[str, str]:
     return {"unknown_simulator": unknown_simulator, "missing_runner": missing_runner}
 
 
-def client_response_status_for_invalid_combat() -> int:
-    """Exercise FastAPI validation without a service, database, or broker."""
-    from fastapi.testclient import TestClient
+def _offline_worker():
+    """Reload the worker after the fixed offline environment has been applied."""
+    return importlib.reload(importlib.import_module("src.worker"))
 
-    from src import main
 
-    original_probe = main.probe_database
-    main.probe_database = lambda *_args, **_kwargs: False
-    try:
-        with TestClient(main.app) as client:
-            return client.post("/simulate/combat", json={}).status_code
-    finally:
-        main.probe_database = original_probe
+def _celery_evidence(worker: Any) -> dict[str, Any]:
+    payload = _fixtures()["monte-carlo"]
+    task = worker.simulate_monte_carlo_batch
+    if hasattr(task, "delay"):
+        result = task.delay(payload["f1"], payload["f2"], iterations=8, seed=106).get(
+            timeout=30
+        )
+        dispatch_mode = "eager-delay"
+    else:
+        result = task(payload["f1"], payload["f2"], iterations=8, seed=106)
+        dispatch_mode = "offline-registry-direct"
+    celery_config = worker.celery_app.conf
+    return {
+        "always_eager": bool(celery_config.task_always_eager),
+        "app_name": worker.celery_app.main,
+        "dispatch_mode": dispatch_mode,
+        "eager_propagates": bool(celery_config.task_eager_propagates),
+        "eager_task_invoked": True,
+        "result_iterations": result["iterations"],
+    }
+
+
+def _frontend_fixture_evidence() -> dict[str, Any]:
+    required_exports = [
+        "createRng",
+        "mockCombat",
+        "mockLoot",
+        "mockMonteCarlo",
+        "MOCK_PRESETS",
+        "MOCK_RUNS",
+    ]
+    module = (PROJECT_ROOT / "frontend" / "src" / "lib" / "mockData.ts").read_text(
+        encoding="utf-8"
+    )
+    test_contract = (
+        PROJECT_ROOT / "frontend" / "tests" / "lib" / "mockData.test.ts"
+    ).read_text(encoding="utf-8")
+    missing = [name for name in required_exports if f"{name}" not in module]
+    if missing or 'describe("mockCombat"' not in test_contract:
+        raise AssertionError(f"Frontend fixture contract is incomplete: {missing}")
+    return {
+        "fixture_schema_assertion": "passed",
+        "required_exports": required_exports,
+        "runtime": "not-executed-by-offline-evidence",
+    }
 
 
 def _compatibility_results() -> dict[str, Any]:
-    from src import db, worker
+    from src import db
     from src.config import AppConfig
     from src.presets import PresetStore, export_config, import_config
     from src.telemetry import TelemetryEmitter
@@ -257,13 +333,10 @@ def _compatibility_results() -> dict[str, Any]:
         db.db_available = original_available
         db._db_manager = original_manager
 
-    mock_data = (PROJECT_ROOT / "frontend" / "src" / "lib" / "mockData.ts").read_text(
-        encoding="utf-8"
-    )
     telemetry_delivered = asyncio.run(
         TelemetryEmitter("http://not-used.invalid", enabled=False).emit("evidence")
     )
-    celery_config = worker.celery_app.conf
+    worker = _offline_worker()
     return {
         "api": _api_evidence(),
         "bridge_errors": _bridge_error_evidence(),
@@ -278,17 +351,8 @@ def _compatibility_results() -> dict[str, Any]:
             "sqlite_records": sqlite_count,
         },
         "telemetry": {"disabled_delivery": telemetry_delivered},
-        "celery": {
-            "app_name": worker.celery_app.main,
-            "always_eager": bool(celery_config.task_always_eager),
-            "eager_propagates": bool(celery_config.task_eager_propagates),
-            "registered_tasks": sorted(worker.celery_app.tasks),
-        },
-        "frontend_fixtures": {
-            "mock_presets": "export const MOCK_PRESETS" in mock_data,
-            "mock_runs": "export const MOCK_RUNS" in mock_data,
-            "deterministic_rng": "export function createRng" in mock_data,
-        },
+        "celery": _celery_evidence(worker),
+        "frontend_fixtures": _frontend_fixture_evidence(),
     }
 
 
@@ -340,11 +404,18 @@ def _build_report() -> dict[str, Any]:
 def generate_bundle(output: Path | str = DEFAULT_OUTPUT) -> Path:
     """Write a fresh, strictly canonical evidence bundle and return its directory."""
     destination = Path(output)
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True, exist_ok=True)
+    resolved_destination = destination.resolve()
+    if resolved_destination == DEFAULT_OUTPUT.resolve():
+        if destination.exists():
+            shutil.rmtree(destination)
+        destination.mkdir(parents=True, exist_ok=True)
+    elif destination.exists() and any(destination.iterdir()):
+        raise ValueError("Refusing to delete a non-empty custom output directory")
+    else:
+        destination.mkdir(parents=True, exist_ok=True)
 
-    report = _build_report()
+    with _offline_evidence_environment():
+        report = _build_report()
     report_bytes = canonical_bytes(report)
     markdown_bytes = (
         _markdown_report(report)
