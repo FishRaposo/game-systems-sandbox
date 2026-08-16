@@ -84,7 +84,7 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
 
     A valid document has a ``name``, a ``kind`` in :data:`VALID_KINDS`, and a
     ``params`` object. ``description`` is optional. Raises
-    :class:`shared_core.errors.ValidationError` on any problem.
+    :class:`src.internal.vendor_core.errors.ValidationError` on any problem.
     """
     if not isinstance(config, dict):
         raise ValidationError("Config must be a JSON object")

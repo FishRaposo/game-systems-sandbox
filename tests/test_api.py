@@ -36,6 +36,17 @@ def test_combat_success(client):
     m.assert_called_once()
 
 
+def test_seeded_combat_api_preserves_bridge_response_contract(client):
+    expected = {"result": "Warrior hit Rogue for 23 damage", "seed": 42}
+    with patch("src.main.bridge.simulate_combat", return_value=expected):
+        response = client.post(
+            "/simulate/combat",
+            json={"attacker": WARRIOR, "defender": ROGUE, "seed": 42},
+        )
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
 def test_combat_validation_error(client):
     # hp must be > 0.
     resp = client.post(

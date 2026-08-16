@@ -24,6 +24,7 @@ VENDORED_MODULES = {
     "logging.py",
     "redis.py",
     "tasks.py",
+    "clients.py",
     "docparse.py",
 }
 ACTIONABLE_FILES = [
@@ -142,6 +143,82 @@ def test_wheel_includes_internal_namespace(tmp_path: Path) -> None:
     assert {f"{VENDOR_PACKAGE}/{module}" for module in VENDORED_MODULES} <= contents
 
 
+def test_installed_wheel_imports_required_surfaces_without_external_core(
+    tmp_path: Path,
+) -> None:
+    """An installed wheel imports its API surface while refusing the retired package."""
+    wheel_dir = tmp_path / "wheel"
+    venv_dir = tmp_path / "venv"
+    subprocess.run(
+        [sys.executable, "-m", "venv", "--system-site-packages", str(venv_dir)],
+        check=True,
+    )
+    venv_python = venv_dir / (
+        "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "wheel",
+            "--no-deps",
+            "--no-cache-dir",
+            "--no-build-isolation",
+            "-w",
+            str(wheel_dir),
+            ".",
+        ],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    wheel = next(wheel_dir.glob("game_systems_sandbox-*.whl"))
+    subprocess.run(
+        [
+            str(venv_python),
+            "-m",
+            "pip",
+            "install",
+            "--no-deps",
+            str(wheel),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    script = """
+import importlib.abc
+import sys
+class BlockRetiredCore(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.', 1)[0] == 'shared_core':
+            raise ImportError('retired external core blocked')
+        return None
+sys.meta_path.insert(0, BlockRetiredCore())
+from src import bridge, db, errors, main
+from src.config import AppConfig
+from src.internal.vendor_core import (
+    clients, config, database, docparse, errors as vendor_errors, health, logging,
+    redis, tasks,
+)
+assert AppConfig().APP_NAME == 'game-systems-sandbox'
+assert bridge.RUNNERS['combat'] == 'combat_runner.ts'
+assert db.RunHistory is not None
+assert errors.ExternalServiceError is vendor_errors.ExternalServiceError
+assert main.app.title == 'game-systems-sandbox'
+assert all((clients, config, database, docparse, health, logging, redis, tasks))
+"""
+    result = subprocess.run(
+        [str(venv_python), "-c", script],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_install_and_operational_references_are_self_contained() -> None:
     """Active instructions neither install nor import the former shared package."""
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text("utf-8"))
@@ -158,6 +235,27 @@ def test_install_and_operational_references_are_self_contained() -> None:
         assert "shared-core" not in contents
         assert "operator-shared-core" not in contents
         assert "../shared-core" not in contents
+
+
+def test_tracked_runtime_and_docs_have_no_external_install_or_import_reference() -> (
+    None
+):
+    """Only provenance and explicit contract assertions may name the retired core."""
+    tracked = subprocess.run(
+        ["git", "ls-files"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+    excluded = {"THIRD_PARTY_NOTICES.md", "tests/test_self_containment.py"}
+    for relative in tracked:
+        if relative in excluded or not relative.endswith(
+            (".py", ".md", ".yml", ".yaml", "Makefile")
+        ):
+            continue
+        contents = (REPO_ROOT / relative).read_text("utf-8")
+        assert "shared_core" not in contents, relative
+        assert "shared-core" not in contents, relative
+        assert "operator-shared-core" not in contents, relative
+        assert "git+https://" not in contents, relative
+        assert 'pip install -e "../' not in contents, relative
 
 
 def test_license_and_provenance_notice_record_the_vendored_source() -> None:

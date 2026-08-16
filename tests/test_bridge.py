@@ -64,6 +64,21 @@ def test_combat_wrapper_shapes_args():
     assert '"seed": 7' in args_json
 
 
+def test_seeded_bridge_contract_preserves_runner_and_response_keys():
+    """A seeded bridge call keeps the established combat response shape intact."""
+    expected = {"result": "Warrior hit Rogue for 23 damage", "seed": 42}
+    with patch(
+        "src.bridge.subprocess.run",
+        return_value=_proc(
+            stdout='{"result":"Warrior hit Rogue for 23 damage","seed":42}'
+        ),
+    ):
+        assert (
+            bridge.simulate_combat({"name": "Warrior"}, {"name": "Rogue"}, seed=42)
+            == expected
+        )
+
+
 def test_nonzero_exit_maps_to_external_service_error():
     with patch(
         "src.bridge.subprocess.run",

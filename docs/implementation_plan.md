@@ -21,7 +21,7 @@ The repository is structured as a standalone project conforming to operator work
 * **`src/main.py`**: Python FastAPI wrapper executing simulators and reporting balance telemetry outputs.
 
 ### 2.2 Shared Core Dependencies
-This service imports standard layers from `private compatibility core` (sibling dependency library):
+This service owns a private compatibility namespace for these standard layers:
 * `src.internal.vendor_core.config.BaseAppConfig`: Settings parsing, reading configs from `.env`.
 * `src.internal.vendor_core.database.DatabaseManager`: SQL database engine instantiation and session factories.
 * `src.internal.vendor_core.redis.RedisManager`: Caching connections and health checks.

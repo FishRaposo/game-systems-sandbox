@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)
 ![Vitest](https://img.shields.io/badge/Vitest-55_passing-6e9f18?logo=vitest&logoColor=white)
-![Pytest](https://img.shields.io/badge/Pytest-84_passing-0a9edc?logo=pytest&logoColor=white)
+![Pytest](https://img.shields.io/badge/Pytest-offline--first-0a9edc?logo=pytest&logoColor=white)
 
 ## A TypeScript + Python hybrid sandbox for simulating, testing, and balancing core RPG game systems — seeded combat, weighted loot, XP curves, Monte Carlo battle analysis, virtual-economy inflation, and A/B balance comparison.
 
@@ -226,8 +226,8 @@ See [docs/roadmap.md](docs/roadmap.md) for detail.
 
 ## Related Projects
 
-- **[real-time-analytics-stack](../real-time-analytics-stack/)** — the telemetry sink this project emits simulation events to.
-- **[rag-evaluation-lab](../rag-evaluation-lab/)** — shares the Monte Carlo evaluation pattern for measuring AI system quality.
+- The optional telemetry sink accepts the documented `/events` payload when configured.
+- The Monte Carlo evaluation pattern is intentionally self-contained in this repository.
 
 ## License
 

@@ -39,7 +39,7 @@ Run from the repository root.
 python -m pip install -e ".[dev]"                 # this project
 python -m ruff format src tests examples
 python -m ruff check src tests examples
-python -m pytest -q                               # 84 tests
+python -m pytest -q                               # offline-first Python suite
 python examples/run_demo.py                       # bridge demo
 ```
 
@@ -47,7 +47,7 @@ python examples/run_demo.py                       # bridge demo
 ```bash
 npm install
 npx tsc --noEmit                                  # typecheck
-npx vitest run                                    # 56 tests
+npx vitest run                                    # TypeScript simulator suite
 npx tsx examples/run_demo.ts                      # full demo
 ```
 
