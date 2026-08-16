@@ -212,6 +212,9 @@ cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run
 
 # Reproducibility, package, migration, and release-contract gates
 make verify
+
+# Opt-in browser smoke: downloads Chromium when it is not already available
+make verify-browser
 ```
 
 The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-free) and runs the **real** subprocess in `tests/test_integration.py` (auto-skipped when Node is unavailable). Golden tests pin XP thresholds, seeded combat output, and Monte Carlo distributions so scores can't silently drift.

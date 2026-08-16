@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Iterable
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# A documented subset of the tracked-file scan: these are the primary release
+# entry points, while ``tracked_files`` deliberately covers source, config, and docs.
 OPERATIONAL_PATHS = (
     ".github/workflows/ci.yml",
     "Makefile",
@@ -18,7 +21,12 @@ OPERATIONAL_PATHS = (
     "pyproject.toml",
     "requirements.txt",
 )
-_GIT_DEPENDENCY = re.compile(r"git\+(?:https|ssh|file)://", re.IGNORECASE)
+PROVENANCE_PATHS = {"THIRD_PARTY_NOTICES.md"}
+TEST_FIXTURE_PREFIXES = ("tests/",)
+_GIT_DEPENDENCY = re.compile(
+    r"(?:git\+(?:https|ssh|file)://|\bgit://|\bgit@[^\s/:]+:|https?://[^\s\"']+\.git(?:[#?]|\b))",
+    re.IGNORECASE,
+)
 _SIBLING_INSTALL = re.compile(r"(?:-e|--editable)\s+['\"]?\.\.[\\/]", re.IGNORECASE)
 _RETIRED_CORE = re.compile(r"(?:operator-)?shared[-_]core", re.IGNORECASE)
 _AWS_ACCESS_KEY = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
@@ -49,13 +57,29 @@ def scan_files(paths: Iterable[Path]) -> list[str]:
     return findings
 
 
-def operational_files(root: Path = PROJECT_ROOT) -> list[Path]:
-    """Return the configured CI, Docker, and install surfaces."""
-    return [root / relative for relative in OPERATIONAL_PATHS]
+def is_excluded(relative_path: Path) -> bool:
+    """Exclude only deliberate test fixtures and third-party provenance."""
+    normalized = relative_path.as_posix()
+    return normalized in PROVENANCE_PATHS or normalized.startswith(
+        TEST_FIXTURE_PREFIXES
+    )
+
+
+def tracked_files(root: Path = PROJECT_ROOT) -> list[Path]:
+    """Return every tracked UTF-8 candidate except explicit exclusions."""
+    result = subprocess.run(
+        ["git", "ls-files"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    paths = [Path(line) for line in result.stdout.splitlines()]
+    return [root / path for path in paths if not is_excluded(path)]
 
 
 def main() -> int:
-    findings = scan_files(operational_files())
+    findings = scan_files(tracked_files())
     if findings:
         print("Release contract scan failed:", file=sys.stderr)
         print("\n".join(f"- {finding}" for finding in findings), file=sys.stderr)

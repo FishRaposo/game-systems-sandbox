@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+import tomllib
+
 from scripts import check_release_contracts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +27,32 @@ def test_release_scanner_rejects_secrets_and_external_install_paths(
 
     assert any("credential" in finding for finding in findings)
     assert any("Git dependency" in finding for finding in findings)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "dependency @ git+https://example.invalid/repo.git",
+        "dependency @ git+ssh://git@example.invalid/repo.git",
+        "git://example.invalid/repo.git",
+        "git@example.invalid:owner/repo.git",
+        "https://example.invalid/owner/repo.git",
+        "-e ../sibling-package",
+    ],
+)
+def test_release_scanner_rejects_all_external_dependency_declarations(
+    tmp_path: Path, declaration: str
+) -> None:
+    source = tmp_path / "release-input.txt"
+    source.write_text(declaration, encoding="utf-8")
+
+    assert check_release_contracts.scan_files([source])
+
+
+def test_release_scanner_excludes_only_explicit_fixture_and_provenance_paths() -> None:
+    assert check_release_contracts.is_excluded(Path("tests/fixture.txt"))
+    assert check_release_contracts.is_excluded(Path("THIRD_PARTY_NOTICES.md"))
+    assert not check_release_contracts.is_excluded(Path("docs/release.md"))
 
 
 def test_release_contract_scripts_scan_the_tracked_operational_surfaces() -> None:
@@ -48,6 +77,9 @@ def test_lockfile_installs_and_ci_gates_are_declared() -> None:
     assert "eslint" in frontend_package["devDependencies"]
     assert "npm ci" in makefile
     assert "cd frontend && npm ci" in makefile
+    assert "verify-browser: frontend-e2e" in makefile
+    assert "frontend-e2e:" in makefile
+    assert "frontend-e2e" not in makefile.split("verify:", 1)[1].splitlines()[0]
     for required_gate in (
         "ruff format --check",
         "pyright",
@@ -61,6 +93,23 @@ def test_lockfile_installs_and_ci_gates_are_declared() -> None:
         "playwright",
     ):
         assert required_gate in workflow
+
+
+def test_canonical_dev_extra_includes_alembic_without_postgres_driver() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+
+    dev_dependencies = project["project"]["optional-dependencies"]["dev"]
+    postgres_dependencies = project["project"]["optional-dependencies"]["postgres"]
+    assert any(dependency.startswith("alembic>=") for dependency in dev_dependencies)
+    assert not any(
+        dependency.startswith("psycopg[binary]>=") for dependency in dev_dependencies
+    )
+    assert any(
+        dependency.startswith("psycopg[binary]>=")
+        for dependency in postgres_dependencies
+    )
+    assert "-e .[dev]" in requirements
 
 
 def test_docker_runtime_and_generated_outputs_are_release_safe() -> None:

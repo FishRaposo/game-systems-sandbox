@@ -1,4 +1,4 @@
-.PHONY: install dev test lint format format-check typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate migrate-sql wheel scan evidence frontend-ci verify
+.PHONY: install dev test lint format format-check typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate migrate-sql wheel scan evidence frontend-ci frontend-e2e verify verify-browser
 
 install:
 	python -m pip install -e ".[dev]"
@@ -58,7 +58,12 @@ scan:
 frontend-ci:
 	cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run build
 
+frontend-e2e:
+	cd frontend && npm ci && npx playwright install chromium && npm run test:e2e
+
 verify: lint format-check typecheck test ts-typecheck ts-test wheel migrate migrate-sql scan evidence frontend-ci
+
+verify-browser: frontend-e2e
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
