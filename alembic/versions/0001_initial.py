@@ -21,19 +21,25 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    op.create_table(
-        "simulation_runs",
-        sa.Column("id", sa.String(length=36), nullable=False),
-        sa.Column("kind", sa.String(length=32), nullable=False),
-        sa.Column("summary", sa.JSON(), nullable=False),
-        sa.Column("iterations", sa.Integer(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index(
-        "ix_simulation_runs_kind", "simulation_runs", ["kind"], unique=False
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "simulation_runs" not in inspector.get_table_names():
+        op.create_table(
+            "simulation_runs",
+            sa.Column("id", sa.String(length=36), nullable=False),
+            sa.Column("kind", sa.String(length=32), nullable=False),
+            sa.Column("summary", sa.JSON(), nullable=False),
+            sa.Column("iterations", sa.Integer(), nullable=True),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+            sa.PrimaryKeyConstraint("id"),
+        )
+        inspector = sa.inspect(bind)
+    indexes = {index["name"] for index in inspector.get_indexes("simulation_runs")}
+    if "ix_simulation_runs_kind" not in indexes:
+        op.create_index(
+            "ix_simulation_runs_kind", "simulation_runs", ["kind"], unique=False
+        )
 
 
 def downgrade() -> None:

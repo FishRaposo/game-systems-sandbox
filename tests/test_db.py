@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import src.db as db_module
 from src.config import AppConfig
 from src.db import RunHistory, probe_database
@@ -97,3 +102,39 @@ def test_run_history_keeps_a_fallback_copy_after_a_successful_db_write(monkeypat
 
     monkeypatch.setattr(db_module, "db_available", False)
     assert history.recent() == [{"kind": "combat", "summary": {"seed": 7}}]
+
+
+def test_sqlite_probe_then_alembic_upgrade_is_idempotent(tmp_path, monkeypatch):
+    """Startup table creation must not make the first Alembic upgrade fail."""
+    database_url = f"sqlite:///{tmp_path / 'fresh.db'}"
+    config = AppConfig(DATABASE_URL=database_url)
+    monkeypatch.setattr(db_module, "_db_manager", None)
+    monkeypatch.setattr(db_module, "db_available", False)
+
+    assert probe_database(config) is True
+
+    environment = {**os.environ, "DATABASE_URL": database_url}
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(Path(__file__).resolve().parent.parent),
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_failed_db_write_updates_metadata_to_the_memory_backend(monkeypatch):
+    monkeypatch.setattr(db_module, "db_available", True)
+
+    def boom(*args, **kwargs):
+        raise OSError("database went away")
+
+    monkeypatch.setattr(db_module, "get_db_manager", boom)
+    history = RunHistory()
+    summary = {"metadata": {"backend": "sqlite"}}
+
+    history.record("combat", summary)
+
+    assert db_module.db_available is False
+    assert summary["metadata"]["backend"] == "in-memory"

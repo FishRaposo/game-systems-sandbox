@@ -101,6 +101,7 @@ class RunHistory:
 
     def record(self, kind: str, summary: dict[str, Any]) -> None:
         """Persist a run summary (best-effort; never raises)."""
+        global db_available
         entry = {"kind": kind, "summary": summary}
         # Retain a local copy even after a successful DB write. If the optional
         # backend goes away later in this process, recent history still has a
@@ -122,10 +123,15 @@ class RunHistory:
                     session.commit()
                 return
             except Exception as exc:  # noqa: BLE001
+                db_available = False
+                metadata = summary.get("metadata")
+                if isinstance(metadata, dict):
+                    metadata["backend"] = self.backend_status
                 logger.debug(f"DB run-record failed, buffering in memory: {exc}")
 
     def recent(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent run summaries (most recent first)."""
+        global db_available
         if db_available:
             try:
                 from src.models import SimulationRun
@@ -145,6 +151,7 @@ class RunHistory:
                         {"kind": r.kind, "summary": r.summary, "id": r.id} for r in rows
                     ]
             except Exception as exc:  # noqa: BLE001
+                db_available = False
                 logger.debug(f"DB run-read failed, returning in-memory buffer: {exc}")
         with self._lock:
             return list(reversed(self._buffer))[:limit]

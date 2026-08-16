@@ -88,6 +88,27 @@ def test_import_config_rejects_non_string_description():
         import_config({**VALID, "description": {"not": "text"}})
 
 
+@pytest.mark.parametrize(
+    "preset",
+    [
+        {
+            "name": "too-many-fights",
+            "kind": "monte-carlo",
+            "params": {"f1": {}, "f2": {}, "iterations": 100_001},
+        },
+        {
+            "name": "too-many-rolls",
+            "kind": "loot",
+            "params": {"table": [{"id": "coin", "chance": 1.0}], "rolls": 1_000_001},
+        },
+        {"name": "empty-combat", "kind": "combat", "params": {}},
+    ],
+)
+def test_import_config_rejects_missing_or_oversized_kind_specific_params(preset):
+    with pytest.raises(ValidationError):
+        import_config(preset)
+
+
 def test_store_list_and_get(tmp_path):
     store = PresetStore(tmp_path)
     (tmp_path / "p1.json").write_text(

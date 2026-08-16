@@ -6,6 +6,7 @@ through the bridge (mocked here).
 
 from __future__ import annotations
 
+import sys
 from unittest.mock import patch
 
 
@@ -28,6 +29,17 @@ def test_worker_uses_broker_free_eager_defaults():
 
     assert celery_app.conf.task_always_eager is True
     assert celery_app.conf.task_eager_propagates is True
+
+
+def test_offline_celery_config_supports_attributes_and_mapping(monkeypatch):
+    from src.internal.vendor_core.tasks import create_celery_app
+
+    monkeypatch.setitem(sys.modules, "celery", None)
+    app = create_celery_app("offline-test", eager=True, eager_propagates=True)
+
+    assert app.conf.task_always_eager is True
+    assert app.conf.task_eager_propagates is True
+    assert app.conf["task_always_eager"] is True
 
 
 def test_monte_carlo_batch_task_calls_bridge():

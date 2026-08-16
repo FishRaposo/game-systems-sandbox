@@ -15,6 +15,16 @@ class _OfflineControl:
         return _OfflineInspector()
 
 
+class EagerConfig(dict[str, Any]):
+    """Celery-like config supporting mapping and attribute access."""
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self[name]
+        except KeyError as exc:
+            raise AttributeError(name) from exc
+
+
 class OfflineCeleryApp:
     """Small import-safe task registry for the synchronous offline mode."""
 
@@ -22,10 +32,10 @@ class OfflineCeleryApp:
         self.main = service_name
         self.tasks: dict[str, Any] = {}
         self.control = _OfflineControl()
-        self.conf = {
-            "task_always_eager": eager,
-            "task_eager_propagates": eager_propagates,
-        }
+        self.conf = EagerConfig(
+            task_always_eager=eager,
+            task_eager_propagates=eager_propagates,
+        )
 
     def task(self, name: str | None = None, **_: Any):
         def register(function: Any) -> Any:
