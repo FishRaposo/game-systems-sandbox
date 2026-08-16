@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 
@@ -54,6 +55,37 @@ def test_import_config_rejects_bad_json():
 
 def test_import_config_accepts_dict():
     assert import_config(VALID)["kind"] == "xp"
+
+
+@pytest.mark.parametrize(
+    "preset",
+    [
+        {**VALID, "params": {"level": math.nan}},
+        {
+            "name": "reserved-loot",
+            "kind": "loot",
+            "params": {"table": [{"id": "__none__", "chance": 1.0}]},
+        },
+        {
+            "name": "impossible-loot",
+            "kind": "loot",
+            "params": {
+                "table": [
+                    {"id": "first", "chance": 0.8},
+                    {"id": "second", "chance": 0.3},
+                ]
+            },
+        },
+    ],
+)
+def test_import_config_rejects_non_finite_or_reserved_loot_data(preset):
+    with pytest.raises(ValidationError):
+        import_config(preset)
+
+
+def test_import_config_rejects_non_string_description():
+    with pytest.raises(ValidationError):
+        import_config({**VALID, "description": {"not": "text"}})
 
 
 def test_store_list_and_get(tmp_path):

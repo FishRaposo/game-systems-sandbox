@@ -23,6 +23,13 @@ def test_registered_tasks_present():
     assert "compare_balance_batch" in celery_app.tasks
 
 
+def test_worker_uses_broker_free_eager_defaults():
+    from src.worker import celery_app
+
+    assert celery_app.conf.task_always_eager is True
+    assert celery_app.conf.task_eager_propagates is True
+
+
 def test_monte_carlo_batch_task_calls_bridge():
     from src import worker
 

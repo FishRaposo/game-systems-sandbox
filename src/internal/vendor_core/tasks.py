@@ -18,10 +18,14 @@ class _OfflineControl:
 class OfflineCeleryApp:
     """Small import-safe task registry for the synchronous offline mode."""
 
-    def __init__(self, service_name: str) -> None:
+    def __init__(self, service_name: str, eager: bool, eager_propagates: bool) -> None:
         self.main = service_name
         self.tasks: dict[str, Any] = {}
         self.control = _OfflineControl()
+        self.conf = {
+            "task_always_eager": eager,
+            "task_eager_propagates": eager_propagates,
+        }
 
     def task(self, name: str | None = None, **_: Any):
         def register(function: Any) -> Any:
@@ -35,13 +39,15 @@ def create_celery_app(
     service_name: str,
     broker_url: str = "redis://localhost:6379/0",
     backend_url: str = "redis://localhost:6379/0",
+    eager: bool = True,
+    eager_propagates: bool = True,
 ) -> Any:
     """Dynamically bootstraps a Celery application with unified logging and settings."""
     try:
         from celery import Celery  # type: ignore
     except ImportError:
         logger.info("Celery is not installed; using the offline task registry.")
-        return OfflineCeleryApp(service_name)
+        return OfflineCeleryApp(service_name, eager, eager_propagates)
 
     app = Celery(
         service_name,
@@ -58,6 +64,8 @@ def create_celery_app(
         enable_utc=True,
         task_track_started=True,
         task_time_limit=3600,
+        task_always_eager=eager,
+        task_eager_propagates=eager_propagates,
     )
 
     from celery.signals import task_failure, task_postrun, task_prerun  # type: ignore

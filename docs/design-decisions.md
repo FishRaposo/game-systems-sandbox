@@ -36,7 +36,7 @@ Design choices and trade-offs behind the sandbox.
 
 ## 6. Offline-first with graceful degradation
 
-- **Decision**: Default to working with no database, no broker, and no network. A 2-second DB probe selects PostgreSQL or an in-memory ring buffer; telemetry and Celery are optional and no-op when their backends are absent.
+- **Decision**: Default to local SQLite, eager broker-free Celery, and no network. PostgreSQL and Redis workers are explicit environment opt-ins; an in-memory ring buffer remains available if persistence fails, while telemetry stays disabled unless enabled.
 - **Rationale**: Tests, demos, and reviewers must run the project instantly. Mirrors the `db_available` pattern used across the portfolio.
 - **Trade-off**: Two persistence code paths to maintain — kept small and behind one `RunHistory` facade.
 

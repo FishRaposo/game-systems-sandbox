@@ -28,3 +28,6 @@ venv/
 dist/
 build/
 *.egg-info/
+
+# Offline-first local runtime state
+game_systems_sandbox.db

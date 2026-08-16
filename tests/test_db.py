@@ -69,3 +69,31 @@ def test_run_history_record_never_raises(monkeypatch):
     history.record("combat", {"x": 1})
     # Should still be retrievable via the in-memory buffer.
     assert any(r["kind"] == "combat" for r in history.recent())
+
+
+def test_run_history_keeps_a_fallback_copy_after_a_successful_db_write(monkeypatch):
+    """A later DB outage must not make an already-recorded run disappear."""
+    monkeypatch.setattr(db_module, "db_available", True)
+
+    class Session:
+        def add(self, value):
+            self.value = value
+
+        def commit(self):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+    class Manager:
+        SessionLocal = Session
+
+    monkeypatch.setattr(db_module, "get_db_manager", lambda *args: Manager())
+    history = RunHistory()
+    history.record("combat", {"seed": 7})
+
+    monkeypatch.setattr(db_module, "db_available", False)
+    assert history.recent() == [{"kind": "combat", "summary": {"seed": 7}}]

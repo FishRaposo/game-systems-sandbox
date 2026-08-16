@@ -11,7 +11,7 @@ The sandbox is a **polyglot, offline-first** service:
 1. **TypeScript simulation core (`src/simulators/`)** — the single source of truth for the game math: a seeded PRNG plus combat, loot, XP, Monte Carlo, economy, and balance-comparison modules. Each module has a paired `*_runner.ts` that reads a JSON argument and prints a JSON result, making it invokable as a CLI.
 2. **Python API backend (`src/main.py`)** — a FastAPI service that bridges to the TS runners, validates input with Pydantic, manages a preset library and config import/export, records run history, and emits best-effort telemetry. It reuses the `private compatibility core` spine for config, logging, errors, health, database, redis, HTTP clients, and Celery.
 
-Everything runs with **no API keys, no database, and no network**. Optional backends (PostgreSQL, the analytics stack, a Celery broker) light up automatically when reachable and degrade gracefully otherwise.
+Everything runs with **no API keys, no external database, broker, or network**. Local SQLite and eager Celery are deterministic defaults; PostgreSQL, Redis workers, and telemetry are explicit opt-ins.
 
 ---
 
@@ -39,7 +39,7 @@ graph TD
     end
 
     Bridge -->|subprocess + JSON| TS
-    History -->|2s probe, else memory| DB[(PostgreSQL)]
+    History -->|SQLite default; memory fallback| DB[(SQLAlchemy)]
     Telemetry -->|POST /events| RTAS[real-time-analytics-stack]
 ```
 
@@ -94,11 +94,11 @@ All randomness flows through `rng.ts` (a `mulberry32` PRNG). Every simulator acc
 
 ## 6. Persistence & Telemetry (both optional)
 
-- **Run history** (`src/db.py`): on startup a 2-second `SELECT 1` probe decides the backend. Reachable → records `SimulationRun` rows to PostgreSQL (schema via Alembic). Unreachable → a capped in-memory ring buffer. `GET /runs` reads whichever is active.
+- **Run history** (`src/db.py`): local SQLite is the default backend (schema via Alembic); PostgreSQL is an explicit setting override. A capped in-memory ring buffer is retained as a fallback, and `GET /runs` reads the active backend.
 - **Telemetry** (`src/telemetry.py`): when `TELEMETRY_ENABLED`, each run POSTs an event to the analytics stack `/events` endpoint through `src.internal.vendor_core.clients.BaseHTTPClient`. Disabled by default and a no-op on any failure — telemetry never breaks a simulation.
 
 ---
 
 ## 7. Background Work
 
-`src/worker.py` builds a Celery app via `src.internal.vendor_core.tasks.create_celery_app` (importable with **no broker running**). `simulate_monte_carlo_batch` and `compare_balance_batch` let heavy sweeps run off the request path when a Redis broker is available.
+`src/worker.py` builds a Celery app via `src.internal.vendor_core.tasks.create_celery_app` in eager mode by default, so it is importable and callable without a broker. `simulate_monte_carlo_batch` and `compare_balance_batch` can move to a Redis worker when that integration is explicitly enabled.

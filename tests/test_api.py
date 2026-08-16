@@ -108,6 +108,27 @@ def test_loot_invalid_chance(client):
     assert resp.status_code == 422
 
 
+def test_loot_reserved_no_drop_key_is_rejected_before_the_bridge(client):
+    response = client.post(
+        "/simulate/loot",
+        json={"table": [{"id": "__none__", "chance": 1.0}]},
+    )
+    assert response.status_code == 422
+
+
+def test_loot_total_probability_cannot_exceed_one(client):
+    response = client.post(
+        "/simulate/loot",
+        json={
+            "table": [
+                {"id": "first", "chance": 0.8},
+                {"id": "second", "chance": 0.3},
+            ]
+        },
+    )
+    assert response.status_code == 422
+
+
 # --- xp -------------------------------------------------------------------- #
 def test_xp_success(client):
     fake = {"level": 10, "threshold": 3162}
@@ -194,6 +215,26 @@ def test_monte_carlo_records_run(client):
             )
             rec.assert_called_once()
             assert rec.call_args[0][0] == "monte-carlo"
+
+
+def test_recorded_run_adds_deterministic_runtime_metadata(client):
+    fake = {"f1_wins": 6, "f2_wins": 4, "draws": 0, "win_rate_f1": 0.6}
+    with (
+        patch("src.main.bridge.simulate_monte_carlo", return_value=fake),
+        patch("src.main.run_history.record") as record,
+    ):
+        response = client.post(
+            "/simulate/monte-carlo",
+            json={"f1": WARRIOR, "f2": ROGUE, "iterations": 10, "seed": 7},
+        )
+
+    assert response.status_code == 200
+    metadata = record.call_args[0][1]["metadata"]
+    assert metadata["seed"] == 7
+    assert metadata["simulator_kind"] == "monte-carlo"
+    assert len(metadata["config_hash"]) == 64
+    assert metadata["duration_ms"] >= 0
+    assert metadata["backend"] in {"sqlite", "in-memory", "postgresql"}
 
 
 @pytest.mark.parametrize(

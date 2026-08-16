@@ -13,15 +13,52 @@ documents (missing ``kind`` or ``params``) out of the simulators.
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
 
-from src.internal.vendor_core.errors import NotFoundError, ValidationError
+from src.errors import NotFoundError, ValidationError
 
 VALID_KINDS = {"combat", "monte-carlo", "loot", "xp", "economy", "balance"}
 
 _NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+_NO_DROP_KEY = "__none__"
+
+
+def _require_finite_json(value: Any) -> None:
+    """Reject non-finite numbers recursively before JSON reaches a runner."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValidationError("Config values must be finite JSON numbers")
+    if isinstance(value, dict):
+        for nested in value.values():
+            _require_finite_json(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            _require_finite_json(nested)
+
+
+def _validate_loot_params(params: dict[str, Any]) -> None:
+    """Guard runner-owned loot constraints that would otherwise fail as a 502."""
+    table = params.get("table")
+    if table is None:
+        return
+    if not isinstance(table, list) or not table:
+        raise ValidationError("Loot config 'table' must be a non-empty array")
+    total_chance = 0.0
+    for item in table:
+        if not isinstance(item, dict):
+            raise ValidationError("Each loot item must be an object")
+        if item.get("id") == _NO_DROP_KEY:
+            raise ValidationError(f'Loot item id "{_NO_DROP_KEY}" is reserved')
+        chance = item.get("chance")
+        if not isinstance(chance, (int, float)) or isinstance(chance, bool):
+            raise ValidationError("Loot item chance must be a number")
+        if not 0.0 <= chance <= 1.0:
+            raise ValidationError("Loot item chance must be between 0 and 1")
+        total_chance += float(chance)
+    if total_chance > 1.0 + 1e-12:
+        raise ValidationError("Loot item chances must sum to at most 1")
 
 
 class PresetStore:
@@ -108,11 +145,18 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     params = config.get("params")
     if not isinstance(params, dict):
         raise ValidationError("Config 'params' is required and must be an object")
+    _require_finite_json(params)
+    if kind == "loot":
+        _validate_loot_params(params)
+
+    description = config.get("description", "")
+    if not isinstance(description, str):
+        raise ValidationError("Config 'description' must be a string")
 
     return {
         "name": name,
         "kind": kind,
-        "description": config.get("description", ""),
+        "description": description,
         "params": params,
     }
 

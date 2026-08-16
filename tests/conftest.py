@@ -9,6 +9,7 @@ automatically when Node/tsx is unavailable.
 from __future__ import annotations
 
 import shutil
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,12 +33,18 @@ def client():
 
 
 def _node_available() -> bool:
-    return shutil.which("node") is not None and shutil.which("npx") is not None
+    project_root = Path(__file__).resolve().parent.parent
+    local_tsx = project_root / "node_modules" / ".bin" / "tsx.cmd"
+    return shutil.which("node") is not None and (
+        local_tsx.exists() or shutil.which("tsx") is not None
+    )
 
 
 node_available = _node_available()
 
 requires_node = pytest.mark.skipif(
     not node_available,
-    reason="Node.js / npx not available — skipping real-subprocess integration test",
+    reason=(
+        "Node.js / local tsx not available — skipping real-subprocess integration test"
+    ),
 )

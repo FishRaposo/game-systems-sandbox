@@ -14,7 +14,7 @@ Anticipated failure modes, how they're detected, and how the system responds.
 
 - **Cause**: A loot table whose `chance` values don't sum to 1.0.
 - **Impact**: *Sum < 1.0* leaves a legitimate "no-drop" gap; *sum > 1.0* makes trailing items unreachable.
-- **Mitigation (implemented)**: `rollLoot` returns `null` for the no-drop case (never throws); `rollLootMany` reports a `__none__` bucket so designers can *see* the gap. The strict `roll < accumulated` comparison ensures a zero-chance item is never selected.
+- **Mitigation (implemented)**: `rollLoot` returns `null` for the no-drop case (never throws); `rollLootMany` reports a `__none__` bucket so designers can *see* the gap. The API and imported presets reject sums above 1 and the reserved `__none__` item id before the runner is invoked.
 
 ## 3. Numeric overflow in XP curves
 
@@ -36,9 +36,9 @@ Anticipated failure modes, how they're detected, and how the system responds.
 
 ## 6. Database unreachable
 
-- **Cause**: No PostgreSQL running (the common offline case).
+- **Cause**: An explicitly configured PostgreSQL backend is unavailable, or local SQLite fails.
 - **Impact**: Run history can't persist.
-- **Mitigation (implemented)**: A startup probe with a short connect timeout (~1s, ~2s worst case for dual-stack `localhost`) flips `db_available` to `False` and the app uses an in-memory ring buffer. `/runs` and `record()` work either way. The health endpoint reports the DB as `offline` without failing requests. Covered by `tests/test_db.py`.
+- **Mitigation (implemented)**: Local SQLite is the default; an optional PostgreSQL probe uses a short connect timeout (~1s, ~2s worst case for dual-stack `localhost`). If persistence fails, `db_available` becomes `False` and the app uses its in-memory ring buffer. `/runs` and `record()` work either way. The health endpoint reports the DB as `offline` without failing requests. Covered by `tests/test_db.py`.
 
 ## 7. Analytics stack unreachable (telemetry)
 
@@ -50,7 +50,7 @@ Anticipated failure modes, how they're detected, and how the system responds.
 
 - **Cause**: No Redis broker for background tasks.
 - **Impact**: `simulate_monte_carlo_batch` / `compare_balance_batch` can't be dispatched.
-- **Mitigation (implemented)**: The Celery app is built with `src.internal.vendor_core.tasks.create_celery_app`, which imports with **no broker**. `GET /health/worker` catches connection errors and reports `degraded` instead of erroring. The synchronous simulator endpoints are unaffected.
+- **Mitigation (implemented)**: Celery tasks run eagerly with an in-memory broker/result backend by default. A Redis worker is an explicit opt-in; `GET /health/worker` catches its connection errors and reports `degraded` instead of erroring. The synchronous simulator endpoints are unaffected.
 
 ## 9. Invalid preset / config input
 

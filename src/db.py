@@ -1,10 +1,10 @@
 """Database availability probe with graceful in-memory fallback.
 
-PostgreSQL persistence is the *default*: on startup we probe the configured
-database with a cheap ``SELECT 1`` using a short connect timeout. If it is
-reachable we create tables and use it to record a simulation run history;
-otherwise we transparently fall back to an in-memory list so tests, the demo,
-and offline development all run with **no database**.
+Local SQLite persistence is the *default* and PostgreSQL is an environment opt-in.
+On startup we probe the configured database with a cheap ``SELECT 1``. If it is
+reachable we create tables and use it to record a simulation run history; if an
+optional backend becomes unavailable we transparently fall back to an in-memory
+list so tests, the demo, and offline development remain deterministic.
 
 This mirrors the ``db_available`` pattern used across the portfolio.
 """
@@ -90,15 +90,32 @@ class RunHistory:
         self._buffer: deque[dict[str, Any]] = deque(maxlen=capacity)
         self._lock = threading.Lock()
 
+    @property
+    def backend_status(self) -> str:
+        """Expose the current optional persistence backend without probing it."""
+        if not db_available:
+            return "in-memory"
+        return (
+            "sqlite" if self.config.DATABASE_URL.startswith("sqlite") else "postgresql"
+        )
+
     def record(self, kind: str, summary: dict[str, Any]) -> None:
         """Persist a run summary (best-effort; never raises)."""
         entry = {"kind": kind, "summary": summary}
+        # Retain a local copy even after a successful DB write. If the optional
+        # backend goes away later in this process, recent history still has a
+        # deterministic in-memory fallback rather than silently becoming empty.
+        with self._lock:
+            self._buffer.append(entry)
         if db_available:
             try:
                 from src.models import SimulationRun
 
                 manager = get_db_manager(self.config)
-                with manager.SessionLocal() as session:
+                session_factory = manager.SessionLocal
+                if session_factory is None:
+                    raise RuntimeError("Database driver is not installed.")
+                with session_factory() as session:
                     # kwargs are accepted by SQLAlchemy's declarative __init__;
                     # pyright (basic) can't see the generated signature.
                     session.add(SimulationRun(kind=kind, summary=summary))  # type: ignore[call-arg]
@@ -106,8 +123,6 @@ class RunHistory:
                 return
             except Exception as exc:  # noqa: BLE001
                 logger.debug(f"DB run-record failed, buffering in memory: {exc}")
-        with self._lock:
-            self._buffer.append(entry)
 
     def recent(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent run summaries (most recent first)."""
@@ -116,7 +131,10 @@ class RunHistory:
                 from src.models import SimulationRun
 
                 manager = get_db_manager(self.config)
-                with manager.SessionLocal() as session:
+                session_factory = manager.SessionLocal
+                if session_factory is None:
+                    raise RuntimeError("Database driver is not installed.")
+                with session_factory() as session:
                     rows = (
                         session.query(SimulationRun)
                         .order_by(SimulationRun.created_at.desc())

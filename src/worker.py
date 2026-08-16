@@ -23,6 +23,8 @@ celery_app = create_celery_app(
     service_name=config.APP_NAME,
     broker_url=config.CELERY_BROKER_URL,
     backend_url=config.CELERY_RESULT_BACKEND,
+    eager=config.CELERY_TASK_ALWAYS_EAGER,
+    eager_propagates=config.CELERY_TASK_EAGER_PROPAGATES,
 )
 
 

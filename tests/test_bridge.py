@@ -97,6 +97,14 @@ def test_invalid_json_maps_to_external_service_error():
             bridge.calculate_xp(10)
 
 
+@pytest.mark.parametrize("stdout", ["null", "[]", '"not an object"'])
+def test_non_object_json_maps_to_external_service_error(stdout):
+    """Runner responses are JSON objects, never primitives or arrays."""
+    with patch("src.bridge.subprocess.run", return_value=_proc(stdout=stdout)):
+        with pytest.raises(ExternalServiceError, match="JSON object"):
+            bridge.calculate_xp(10)
+
+
 def test_timeout_maps_to_external_service_error():
     with patch(
         "src.bridge.subprocess.run",

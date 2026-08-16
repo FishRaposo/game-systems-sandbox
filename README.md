@@ -16,7 +16,7 @@ Game balance is an empirical problem. You can't reason from first principles abo
 
 The secondary goal is demonstrating a realistic **polyglot bridge**: the simulation math lives in TypeScript (unit-tested with Vitest, runnable in a browser or Node), and the HTTP interface lives in Python/FastAPI (consistent with the rest of the portfolio). A single source of truth for the game logic, exposed two ways.
 
-Everything runs **offline-first**: no API keys, no database, and no network are required. Persistence and telemetry light up automatically when their backends are reachable, and gracefully no-op otherwise.
+Everything runs **offline-first**: no API keys, external database, broker, or network are required. Local SQLite and eager Celery are the defaults; PostgreSQL, Redis workers, and telemetry are explicit opt-ins.
 
 ## What It Demonstrates
 
@@ -30,7 +30,7 @@ Everything runs **offline-first**: no API keys, no database, and no network are 
 - **Preset library + import/export** *(new)* — JSON presets under `configs/` (load/list/save) plus validated config import/export, so configurations are shareable.
 - **Python ↔ TypeScript bridge** — `src/bridge.py` invokes the TS runners via subprocess, auto-detecting the fastest `tsx` runner and mapping failures to structured HTTP 502s.
 - **Best-effort telemetry** *(new)* — each run can POST an event to the `real-time-analytics-stack` `/events` endpoint via `src.internal.vendor_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
-- **Graceful persistence** — run history records to PostgreSQL when reachable (2-second probe), else an in-memory ring buffer, so tests and demos never need a database.
+- **Graceful persistence** — run history records to local SQLite by default, preserves an in-memory fallback, and can opt into PostgreSQL without changing the API contract.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ graph TD
     Loot --> RNG
     Econ --> RNG
 
-    History -->|"2s probe, else in-memory"| DB[("PostgreSQL\nprivate compatibility core")]
+    History -->|"SQLite default; memory fallback"| DB[("SQLAlchemy\nlocal/offline")]
     Telemetry -->|"POST /events"| RTAS["real-time-analytics-stack"]
     API --> Worker["Celery worker — src/worker.py\n(src.internal.vendor_core.tasks)"]
 
@@ -74,8 +74,8 @@ The dashed nodes (database, analytics stack, Celery worker) are all optional —
 | Determinism | `mulberry32` seeded PRNG (`src/simulators/rng.ts`) |
 | API | Python 3.10+, FastAPI, Pydantic v2 |
 | Shared spine | `private compatibility core` v1.3.0 (config, logging, errors, health, DB, redis, clients, tasks, testing) |
-| Persistence | SQLAlchemy + PostgreSQL (optional), Alembic migrations |
-| Background work | Celery via `src.internal.vendor_core.tasks.create_celery_app` |
+| Persistence | SQLAlchemy + SQLite default, PostgreSQL optional, Alembic migrations |
+| Background work | Celery eager by default; Redis worker optional |
 | Telemetry sink | `real-time-analytics-stack` `/events` (optional) |
 | Tests | Vitest (TS), Pytest + pytest-asyncio (Python) |
 
@@ -122,7 +122,7 @@ npm install
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 
-# 3. (optional) Postgres + Redis for persistence / workers
+# 3. (optional) PostgreSQL + Redis worker integrations
 make docker-up
 ```
 

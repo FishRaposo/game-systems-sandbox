@@ -27,7 +27,7 @@ from typing import Any
 
 from loguru import logger
 
-from src.internal.vendor_core.errors import ExternalServiceError, ValidationError
+from src.errors import ExternalServiceError, ValidationError
 
 SRC_DIR = Path(__file__).resolve().parent
 SIMULATORS_DIR = SRC_DIR / "simulators"
@@ -123,11 +123,16 @@ def run_ts_script(
         if line.strip():
             last_line = line.strip()
     try:
-        return json.loads(last_line)
+        payload = json.loads(last_line)
     except json.JSONDecodeError as exc:
         raise ExternalServiceError(
             f"Simulator '{script_name}' returned non-JSON output: {stdout[:300]}"
         ) from exc
+    if not isinstance(payload, dict):
+        raise ExternalServiceError(
+            f"Simulator '{script_name}' returned a JSON object expected response"
+        )
+    return payload
 
 
 def run_simulator(
