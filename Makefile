@@ -1,33 +1,37 @@
-.PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate evidence
+.PHONY: install dev test lint format format-check typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate migrate-sql wheel scan evidence frontend-ci verify
 
 install:
-	pip install -e ".[dev]"
-	npm install
+	python -m pip install -e ".[dev]"
+	npm ci
+	cd frontend && npm ci
 
 dev:
 	python -m uvicorn src.main:app --reload --port 8000
 
 test:
-	pytest
+	python -m pytest -q
 	npm test
 
 migrate:
-	alembic upgrade head
+	python -m alembic upgrade head
 
 ts-test:
-	npx vitest run
+	npm test
 
 ts-typecheck:
-	npx tsc --noEmit
+	npm run typecheck
 
 lint:
-	ruff check src tests examples
+	python -m ruff check src tests examples
 
 format:
-	ruff format src tests examples
+	python -m ruff format src tests examples
+
+format-check:
+	python -m ruff format --check src tests examples
 
 typecheck:
-	pyright src/
+	python -m pyright src/
 
 docker-up:
 	docker compose up -d
@@ -41,6 +45,20 @@ demo:
 evidence:
 	python scripts/portfolio_demo.py
 	python scripts/verify_portfolio_evidence.py
+
+migrate-sql:
+	python -m alembic upgrade head --sql
+
+wheel:
+	python -m pip wheel --no-deps --wheel-dir build/wheel .
+
+scan:
+	python scripts/check_release_contracts.py
+
+frontend-ci:
+	cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run build
+
+verify: lint format-check typecheck test ts-typecheck ts-test wheel migrate migrate-sql scan evidence frontend-ci
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

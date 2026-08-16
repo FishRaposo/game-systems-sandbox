@@ -15,7 +15,7 @@ lucide-react · recharts**. Tested with **Vitest + @testing-library/react** and
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev          # http://localhost:3000
 ```
 
@@ -87,6 +87,7 @@ cp .env.example .env.local
 npm run dev        # dev server
 npm run build      # production build
 npm start          # serve the production build
+npm run lint       # ESLint (non-interactive)
 npm test           # vitest (component + lib tests; pass with NO backend)
 npm run test:e2e   # playwright smoke tests over the demo-mode UI
 npx tsc --noEmit   # type-check
@@ -97,8 +98,8 @@ npx tsc --noEmit   # type-check
 - **Component / unit tests** (`tests/`) render pages and components against the
   demo fallback (fetch stubbed to fail), so the whole suite passes offline.
 - **Playwright** (`e2e/smoke.spec.ts`) drives the demo-mode UI end to end. The
-  config auto-starts `npm run dev`; running is best-effort and needs browsers
-  installed (`npx playwright install`).
+  config auto-starts `npm run dev`; install Chromium first with
+  `npx playwright install chromium`.
 
 ---
 
@@ -110,5 +111,5 @@ A `web` service is wired into the repo-root `docker-compose.yml`:
 docker compose up web      # http://localhost:3000 (dev target, hot reload)
 ```
 
-The multi-stage `Dockerfile` also provides a `builder`/`runner` target for a
-production image.
+The multi-stage `Dockerfile` installs the production image with
+`npm ci --omit=dev`; its runtime does not copy test or build tooling.

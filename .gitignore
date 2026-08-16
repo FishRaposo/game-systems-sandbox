@@ -36,3 +36,7 @@ game_systems_sandbox.db
 # Deterministic portfolio evidence is generated locally; the normalized golden
 # fixture under tests/fixtures/golden is the tracked review artifact.
 artifacts/portfolio/game-systems-sandbox-evidence/
+
+# Browser-test output (frontend has matching local ignores).
+playwright-report/
+test-results/

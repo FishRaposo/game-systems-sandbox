@@ -29,7 +29,7 @@ Everything runs **offline-first**: no API keys, external database, broker, or ne
 - **Balance comparison** *(new)* — `compareBalance(A, B, n, seed)` runs the same experiment under the **same seed** for two configs and diffs win rate, draws, and fight length, with a plain-language verdict.
 - **Preset library + import/export** *(new)* — JSON presets under `configs/` (load/list/save) plus validated config import/export, so configurations are shareable.
 - **Python ↔ TypeScript bridge** — `src/bridge.py` invokes the TS runners via subprocess, auto-detecting the fastest `tsx` runner and mapping failures to structured HTTP 502s.
-- **Best-effort telemetry** *(new)* — each run can POST an event to the `real-time-analytics-stack` `/events` endpoint via `src.internal.vendor_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
+- **Best-effort telemetry** *(new)* — each run can POST an event to a configured endpoint via `src.internal.vendor_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
 - **Graceful persistence** — run history records to local SQLite by default, preserves an in-memory fallback, and can opt into PostgreSQL without changing the API contract.
 
 ## Architecture
@@ -55,13 +55,13 @@ graph TD
     Econ --> RNG
 
     History -->|"SQLite default; memory fallback"| DB[("SQLAlchemy\nlocal/offline")]
-    Telemetry -->|"POST /events"| RTAS["real-time-analytics-stack"]
+    Telemetry -->|"optional POST"| Endpoint["configured telemetry endpoint"]
     API --> Worker["Celery worker — src/worker.py\n(src.internal.vendor_core.tasks)"]
 
     classDef ts fill:#3178c6,color:#fff;
     classDef opt fill:#888,color:#fff,stroke-dasharray: 4;
     class Combat,MC,Loot,XP,Econ,Bal,RNG ts;
-    class DB,RTAS,Worker opt;
+    class DB,Endpoint,Worker opt;
 ```
 
 The dashed nodes (database, analytics stack, Celery worker) are all optional — the app runs and is fully testable without any of them.
@@ -73,7 +73,7 @@ The dashed nodes (database, analytics stack, Celery worker) are all optional —
 | Simulation engine | TypeScript 5, executed with `tsx` |
 | Determinism | `mulberry32` seeded PRNG (`src/simulators/rng.ts`) |
 | API | Python 3.10+, FastAPI, Pydantic v2 |
-| Shared spine | `private compatibility core` v1.3.0 (config, logging, errors, health, DB, redis, clients, tasks, testing) |
+| Runtime support | Vendored `src/internal/vendor_core` modules (config, logging, errors, health, DB, redis, clients, tasks, testing) |
 | Persistence | SQLAlchemy + SQLite default, PostgreSQL optional, Alembic migrations |
 | Background work | Celery eager by default; Redis worker optional |
 | Telemetry sink | `real-time-analytics-stack` `/events` (optional) |
@@ -115,22 +115,24 @@ game-systems-sandbox/
 No database, keys, or network are required for tests or the demo — only Node.js (for the simulators) and Python.
 
 ```bash
-# 1. TypeScript dependencies
-npm install
+# 1. Root TypeScript dependencies
+npm ci
 
-# 2. Python environment + private compatibility core + project
+# 2. Python environment + project
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 
-# 3. (optional) PostgreSQL + Redis worker integrations
-make docker-up
+# 3. Dashboard dependencies
+cd frontend && npm ci
+
+# 4. (optional) PostgreSQL + Redis integration services
+cd .. && docker compose --profile integration up -d postgres redis
 ```
 
 ### Prerequisites
 
 - Python 3.10+
 - Node.js 18+ and npm
-- `private compatibility core` available as a sibling directory (or pip-installable)
 - Docker + Docker Compose *(optional — only for persistence/workers)*
 
 ## Demo
@@ -197,13 +199,19 @@ curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '
 ## Tests
 
 ```bash
-# TypeScript — requires declared npm dependencies (not installed in the current checkout)
-npx tsc --noEmit && npx vitest run
+# Root TypeScript
+npm ci && npm run typecheck && npm test && npm run build
+
+# Dashboard (no backend required for unit tests)
+cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run build
 
 # Python — focused Task 1 self-containment checks are recorded with exact commands
 # in `.superpowers/sdd/game-systems-sandbox/task-1-report.md`; broader bridge integration
 # config import/export, telemetry no-op, DB fallback, worker, integration
 .venv/Scripts/python -m pytest -q
+
+# Reproducibility, package, migration, and release-contract gates
+make verify
 ```
 
 The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-free) and runs the **real** subprocess in `tests/test_integration.py` (auto-skipped when Node is unavailable). Golden tests pin XP thresholds, seeded combat output, and Monte Carlo distributions so scores can't silently drift.
@@ -220,7 +228,7 @@ The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-fre
 - [x] **Phase 0** — TS simulators, Python bridge, Vitest tests
 - [x] **Phase 1** — Seeded PRNG, deterministic test mode, golden tests
 - [x] **Phase 2** — Economy simulator, balance compare, preset library, import/export, telemetry, graceful DB persistence + Alembic, Celery worker
-- [ ] **Phase 3** — Web dashboard (search/graph/chat/live events/simulator UI) over this API
+- [x] **Phase 3** — Web dashboard with offline demo fallback, charts, presets, and browser smoke coverage
 - [ ] **Phase 4** — Multi-fighter party combat, status effects (poison/stun/regen), agent-based economy
 
 See [docs/roadmap.md](docs/roadmap.md) for detail.
