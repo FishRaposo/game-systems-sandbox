@@ -278,6 +278,7 @@ def _without_explicit_test_fixtures(relative: str, contents: str) -> str:
 
 
 def _forbidden_references(contents: str) -> list[str]:
+    contents = re.sub(r"\\(?:\r\n?|\n)", " ", contents)
     former_module = "shared" + "_core"
     former_distribution = "shared" + "-core"
     retired_distribution = "operator-" + former_distribution
@@ -329,6 +330,19 @@ def test_forbidden_reference_scanner_rejects_actionable_variants(
     contents: str, category: str
 ) -> None:
     assert category in _forbidden_references(contents)
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "from " + "\\" + "\n" + "shared_core import Error",  # scanner-fixture
+        "import" + "\\" + "\n" + "shared_core",  # scanner-fixture
+    ],
+)
+def test_forbidden_reference_scanner_rejects_python_line_continuation_imports(
+    contents: str,
+) -> None:
+    assert "external import" in _forbidden_references(contents)
 
 
 @pytest.mark.parametrize(
