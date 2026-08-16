@@ -3,7 +3,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178c6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-55_passing-6e9f18?logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-dependencies_required-6e9f18?logo=vitest&logoColor=white)
 ![Pytest](https://img.shields.io/badge/Pytest-offline--first-0a9edc?logo=pytest&logoColor=white)
 
 ## A TypeScript + Python hybrid sandbox for simulating, testing, and balancing core RPG game systems — seeded combat, weighted loot, XP curves, Monte Carlo battle analysis, virtual-economy inflation, and A/B balance comparison.
@@ -197,10 +197,10 @@ curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '
 ## Tests
 
 ```bash
-# TypeScript — 56 tests across 8 files (incl. golden/regression for AI logic)
+# TypeScript — requires declared npm dependencies (not installed in the current checkout)
 npx tsc --noEmit && npx vitest run
 
-# Python — 84 tests: bridge dispatch, every endpoint, presets,
+# Python — focused Task 1 self-containment checks: 10 passed; broader bridge integration
 # config import/export, telemetry no-op, DB fallback, worker, integration
 .venv/Scripts/python -m pytest -q
 ```

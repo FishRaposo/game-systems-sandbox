@@ -55,12 +55,12 @@ what was built and why, in the order it was built.
 
 ### Tests
 - TS (Vitest): extended combat/loot/xp/monte_carlo; new rng/economy/balance
-  suites; golden-output assertions. **55 tests / 8 files.**
+  suites; golden-output assertions. Historical baseline count: **55 tests / 8 files.**
 - Python (Pytest): `test_api` (every endpoint, success + error), `test_bridge`
   (dispatch + error mapping, subprocess mocked), `test_core` (health, presets,
   config, runs), `test_presets`, `test_telemetry` (no-op + failure-swallow),
   `test_db` (probe + fallback), `test_worker`, `test_integration` (real subprocess,
-  auto-skips without Node). **81 tests.**
+  auto-skips without Node). Historical baseline count: **81 tests.**
 
 ### Docs
 - Rewrote README (architecture + Mermaid, tech stack, full API table, setup,
@@ -71,8 +71,8 @@ what was built and why, in the order it was built.
 ## Verification
 
 - `ruff format` + `ruff check src tests examples` → clean.
-- `pytest -q` → **81 passed** (~4s).
-- `npx tsc --noEmit` → clean; `npx vitest run` → **55 passed**.
+- Historical baseline: `pytest -q` → **81 passed** (~4s).
+- Historical baseline: `npx tsc --noEmit` → clean; `npx vitest run` → **55 passed**.
 - `npx tsx examples/run_demo.ts` and `python examples/run_demo.py` → exit 0.
 
 ## Notable decisions / pitfalls

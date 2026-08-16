@@ -246,16 +246,43 @@ def test_tracked_runtime_and_docs_have_no_external_install_or_import_reference()
     ).stdout.splitlines()
     excluded = {"THIRD_PARTY_NOTICES.md", "tests/test_self_containment.py"}
     for relative in tracked:
-        if relative in excluded or not relative.endswith(
-            (".py", ".md", ".yml", ".yaml", "Makefile")
-        ):
+        path = REPO_ROOT / relative
+        if relative in excluded or not _is_operational_text(path):
             continue
-        contents = (REPO_ROOT / relative).read_text("utf-8")
-        assert "shared_core" not in contents, relative
-        assert "shared-core" not in contents, relative
-        assert "operator-shared-core" not in contents, relative
-        assert "git+https://" not in contents, relative
-        assert 'pip install -e "../' not in contents, relative
+        assert not _forbidden_references(path.read_text("utf-8")), relative
+
+
+def _is_operational_text(path: Path) -> bool:
+    return path.name in {
+        "Dockerfile",
+        "Makefile",
+        "requirements.txt",
+    } or path.suffix in {".md", ".py", ".toml", ".ts", ".json", ".txt", ".yml", ".yaml"}
+
+
+def _forbidden_references(contents: str) -> list[str]:
+    forms = {
+        "external import": ("from shared_core", "import shared_core"),
+        "retired package": ("shared-core", "operator-shared-core"),
+        "Git install": ("git+https://",),
+        "sibling install": ("pip install -e ../", 'pip install -e "../'),
+    }
+    return [
+        label
+        for label, needles in forms.items()
+        if any(item in contents for item in needles)
+    ]
+
+
+def test_forbidden_reference_scanner_catches_every_declaration_form() -> None:
+    fixtures = {
+        "external import": "from shared_core.errors import ValidationError",
+        "retired package": "operator-shared-core",
+        "Git install": "pip install git+https://example.test/core.git",
+        "sibling install": "pip install -e ../shared-core",
+    }
+    for expected, contents in fixtures.items():
+        assert expected in _forbidden_references(contents)
 
 
 def test_license_and_provenance_notice_record_the_vendored_source() -> None:
