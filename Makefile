@@ -1,4 +1,4 @@
-.PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate
+.PHONY: install dev test lint format typecheck docker-up docker-down demo clean ts-test ts-typecheck migrate evidence
 
 install:
 	pip install -e ".[dev]"
@@ -37,6 +37,10 @@ docker-down:
 
 demo:
 	npx tsx examples/run_demo.ts
+
+evidence:
+	python scripts/portfolio_demo.py
+	python scripts/verify_portfolio_evidence.py
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
