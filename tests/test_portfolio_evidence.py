@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -287,6 +288,17 @@ def test_evidence_records_executed_boundary_coverage(tmp_path: Path) -> None:
         "combat_response_status": 200,
         "config_import_status": 200,
         "external_service_error": {"error": "EXTERNAL_SERVICE_ERROR", "status": 502},
+        "monte_carlo_iterations": 32,
+        "monte_carlo_response_keys": [
+            "avg_rounds",
+            "draws",
+            "f1_wins",
+            "f2_wins",
+            "iterations",
+            "seed",
+            "win_rate_f1",
+        ],
+        "monte_carlo_response_status": 200,
         "preset_list_status": 200,
         "preset_lookup_status": 200,
         "runs_status": 200,
@@ -304,5 +316,65 @@ def test_evidence_records_executed_boundary_coverage(tmp_path: Path) -> None:
             "MOCK_PRESETS",
             "MOCK_RUNS",
         ],
-        "runtime": "not-executed-by-offline-evidence",
+        "runtime": "static-contract-validated",
     }
+
+
+def test_generator_fails_when_monte_carlo_api_boundary_fails(tmp_path: Path) -> None:
+    from src import main
+    from src.errors import ExternalServiceError
+
+    celery_result = {
+        "always_eager": True,
+        "app_name": "game-systems-sandbox",
+        "dispatch_mode": "eager-delay",
+        "eager_propagates": True,
+        "eager_task_invoked": True,
+        "result_iterations": 8,
+    }
+    with patch.object(portfolio_demo, "_celery_evidence", return_value=celery_result):
+        with patch.object(
+            main.bridge,
+            "simulate_monte_carlo",
+            side_effect=ExternalServiceError("forced Monte Carlo failure"),
+        ):
+            with pytest.raises(AssertionError, match="Monte Carlo API"):
+                portfolio_demo.generate_bundle(tmp_path / "evidence")
+
+
+@pytest.mark.parametrize(
+    ("target", "value"),
+    [
+        (("normalization", "ids"), {}),
+        (("compatibility", "api", "monte_carlo_response_status"), "200"),
+        (("compatibility", "api", "monte_carlo_response_status"), 502),
+        (("compatibility", "celery", "eager_task_invoked"), "true"),
+        (("compatibility", "frontend_fixtures", "required_exports"), "wrong"),
+    ],
+)
+def test_verifier_rejects_malformed_nested_evidence(
+    tmp_path: Path, target: tuple[str, ...], value: object
+) -> None:
+    bundle = portfolio_demo.generate_bundle(tmp_path / "evidence")
+    report = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    destination = report
+    for key in target[:-1]:
+        destination = destination[key]
+    destination[target[-1]] = value
+    _rewrite_self_consistent_bundle(bundle, report)
+
+    with pytest.raises(
+        verify_portfolio_evidence.EvidenceVerificationError, match="semantic report"
+    ):
+        verify_portfolio_evidence.verify_bundle(bundle)
+
+
+def test_frontend_contract_fixture_rejects_malformed_json(
+    tmp_path: Path, monkeypatch
+) -> None:
+    malformed = tmp_path / "frontend-contract.json"
+    malformed.write_text("{not-json}\n", encoding="utf-8")
+    monkeypatch.setattr(portfolio_demo, "FRONTEND_CONTRACT_FIXTURE", malformed)
+
+    with pytest.raises(AssertionError, match="Frontend fixture contract"):
+        portfolio_demo._frontend_fixture_evidence()

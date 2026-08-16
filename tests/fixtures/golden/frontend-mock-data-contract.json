@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "module": "frontend/src/lib/mockData.ts",
+  "required_exports": [
+    "createRng",
+    "mockCombat",
+    "mockLoot",
+    "mockMonteCarlo",
+    "MOCK_PRESETS",
+    "MOCK_RUNS"
+  ],
+  "test_describe": "describe(\"mockCombat\"",
+  "test_file": "frontend/tests/lib/mockData.test.ts"
+}

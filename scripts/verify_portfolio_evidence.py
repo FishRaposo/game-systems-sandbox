@@ -147,6 +147,344 @@ def _require_exact_keys(value: Any, expected: set[str], kind: str) -> dict[str, 
     return value
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _require_type(value: Any, expected: type, kind: str, detail: str) -> None:
+    if not isinstance(value, expected):
+        raise _semantic_error(kind, f"{detail} must be a {expected.__name__}")
+
+
+def _require_number(value: Any, kind: str, detail: str) -> None:
+    if not _is_number(value):
+        raise _semantic_error(kind, f"{detail} must be a number")
+
+
+def _validate_monte_carlo(value: Any, kind: str) -> None:
+    result = _require_exact_keys(
+        value,
+        {
+            "avg_rounds",
+            "draws",
+            "f1_wins",
+            "f2_wins",
+            "iterations",
+            "seed",
+            "win_rate_f1",
+        },
+        kind,
+    )
+    for name in result:
+        _require_number(result[name], kind, name)
+    if result["iterations"] <= 0:
+        raise _semantic_error(kind, "iterations must be positive")
+
+
+def _validate_simulators(simulators: dict[str, Any]) -> None:  # noqa: C901
+    _validate_monte_carlo(simulators["monte-carlo"], "report simulator monte-carlo")
+    combat = _require_exact_keys(
+        simulators["combat"],
+        {"defenderHp", "detail", "result", "seed"},
+        "report simulator combat",
+    )
+    _require_type(combat["result"], str, "report simulator combat", "result")
+    _require_number(combat["defenderHp"], "report simulator combat", "defenderHp")
+    _require_number(combat["seed"], "report simulator combat", "seed")
+    _require_exact_keys(
+        combat["detail"],
+        {"attacker", "crit", "damage", "defender", "defenderHp", "dodged", "log"},
+        "report simulator combat",
+    )
+
+    loot = _require_exact_keys(
+        simulators["loot"], {"distribution", "seed"}, "report simulator loot"
+    )
+    _require_number(loot["seed"], "report simulator loot", "seed")
+    distribution = _require_exact_keys(
+        loot["distribution"],
+        {"counts", "rates", "rolls", "seed"},
+        "report simulator loot",
+    )
+    _require_type(distribution["counts"], dict, "report simulator loot", "counts")
+    _require_type(distribution["rates"], dict, "report simulator loot", "rates")
+    _require_number(distribution["rolls"], "report simulator loot", "rolls")
+    _require_number(distribution["seed"], "report simulator loot", "seed")
+
+    xp = _require_exact_keys(
+        simulators["xp"], {"curve", "level", "threshold"}, "report simulator xp"
+    )
+    _require_type(xp["curve"], list, "report simulator xp", "curve")
+    if not xp["curve"]:
+        raise _semantic_error("report simulator xp", "curve must not be empty")
+    for point in xp["curve"]:
+        point = _require_exact_keys(
+            point, {"delta", "level", "threshold"}, "report simulator xp"
+        )
+        for name in point:
+            _require_number(point[name], "report simulator xp", name)
+    _require_number(xp["level"], "report simulator xp", "level")
+    _require_number(xp["threshold"], "report simulator xp", "threshold")
+
+    economy = _require_exact_keys(
+        simulators["economy"],
+        {
+            "finalMoneySupply",
+            "finalPriceIndex",
+            "netFlow",
+            "rounds",
+            "seed",
+            "totalInflation",
+        },
+        "report simulator economy",
+    )
+    _require_type(economy["rounds"], list, "report simulator economy", "rounds")
+    if not economy["rounds"]:
+        raise _semantic_error("report simulator economy", "rounds must not be empty")
+    for name in {
+        "finalMoneySupply",
+        "finalPriceIndex",
+        "netFlow",
+        "seed",
+        "totalInflation",
+    }:
+        _require_number(economy[name], "report simulator economy", name)
+    for round_result in economy["rounds"]:
+        round_result = _require_exact_keys(
+            round_result,
+            {
+                "avgWealth",
+                "burned",
+                "inflation",
+                "minted",
+                "moneySupply",
+                "priceIndex",
+                "round",
+            },
+            "report simulator economy",
+        )
+        for name in round_result:
+            _require_number(round_result[name], "report simulator economy", name)
+
+    balance = _require_exact_keys(
+        simulators["balance"],
+        {"a", "b", "diff", "iterations", "seed", "verdict"},
+        "report simulator balance",
+    )
+    for name in {"iterations", "seed"}:
+        _require_number(balance[name], "report simulator balance", name)
+    _require_type(balance["verdict"], str, "report simulator balance", "verdict")
+    for side in {"a", "b"}:
+        item = _require_exact_keys(
+            balance[side], {"label", "result"}, "report simulator balance"
+        )
+        _require_type(item["label"], str, "report simulator balance", "label")
+        result = _require_exact_keys(
+            item["result"],
+            {
+                "avgRounds",
+                "draws",
+                "f1Wins",
+                "f2Wins",
+                "iterations",
+                "seed",
+                "winRateF1",
+            },
+            "report simulator balance",
+        )
+        for name in result:
+            _require_number(result[name], "report simulator balance", name)
+        if result["iterations"] <= 0:
+            raise _semantic_error(
+                "report simulator balance", "iterations must be positive"
+            )
+    diff = _require_exact_keys(
+        balance["diff"],
+        {"avgRounds", "draws", "f1Wins", "f2Wins", "winRateF1"},
+        "report simulator balance",
+    )
+    for name in diff:
+        _require_number(diff[name], "report simulator balance", name)
+
+
+def _validate_compatibility(compatibility: dict[str, Any]) -> None:
+    api = _require_exact_keys(
+        compatibility["api"],
+        {
+            "combat_response_status",
+            "config_import_status",
+            "external_service_error",
+            "monte_carlo_iterations",
+            "monte_carlo_response_keys",
+            "monte_carlo_response_status",
+            "preset_list_status",
+            "preset_lookup_status",
+            "runs_status",
+            "telemetry_disabled",
+            "validation_error_status",
+        },
+        "report compatibility api",
+    )
+    for name in {
+        "combat_response_status",
+        "config_import_status",
+        "monte_carlo_iterations",
+        "monte_carlo_response_status",
+        "preset_list_status",
+        "preset_lookup_status",
+        "runs_status",
+        "validation_error_status",
+    }:
+        _require_number(api[name], "report compatibility api", name)
+    if api["monte_carlo_response_status"] != 200 or api["monte_carlo_iterations"] <= 0:
+        raise _semantic_error(
+            "report compatibility api", "Monte Carlo endpoint must succeed"
+        )
+    _require_type(
+        api["telemetry_disabled"],
+        bool,
+        "report compatibility api",
+        "telemetry_disabled",
+    )
+    if api["monte_carlo_response_keys"] != [
+        "avg_rounds",
+        "draws",
+        "f1_wins",
+        "f2_wins",
+        "iterations",
+        "seed",
+        "win_rate_f1",
+    ]:
+        raise _semantic_error(
+            "report compatibility api", "invalid Monte Carlo response keys"
+        )
+    external = _require_exact_keys(
+        api["external_service_error"], {"error", "status"}, "report compatibility api"
+    )
+    _require_type(
+        external["error"],
+        str,
+        "report compatibility api",
+        "external_service_error.error",
+    )
+    _require_number(
+        external["status"], "report compatibility api", "external_service_error.status"
+    )
+
+    bridge_errors = _require_exact_keys(
+        compatibility["bridge_errors"],
+        {"missing_runner", "unknown_simulator"},
+        "report compatibility bridge_errors",
+    )
+    for name in bridge_errors:
+        _require_type(
+            bridge_errors[name], str, "report compatibility bridge_errors", name
+        )
+
+    presets = _require_exact_keys(
+        compatibility["presets"],
+        {"count", "round_trip_kind", "round_trip_name"},
+        "report compatibility presets",
+    )
+    _require_number(presets["count"], "report compatibility presets", "count")
+    _require_type(
+        presets["round_trip_kind"],
+        str,
+        "report compatibility presets",
+        "round_trip_kind",
+    )
+    _require_type(
+        presets["round_trip_name"],
+        str,
+        "report compatibility presets",
+        "round_trip_name",
+    )
+
+    history = _require_exact_keys(
+        compatibility["history"],
+        {"in_memory_records", "sqlite_available", "sqlite_records"},
+        "report compatibility history",
+    )
+    _require_number(
+        history["in_memory_records"],
+        "report compatibility history",
+        "in_memory_records",
+    )
+    _require_type(
+        history["sqlite_available"],
+        bool,
+        "report compatibility history",
+        "sqlite_available",
+    )
+    _require_number(
+        history["sqlite_records"], "report compatibility history", "sqlite_records"
+    )
+
+    telemetry = _require_exact_keys(
+        compatibility["telemetry"],
+        {"disabled_delivery"},
+        "report compatibility telemetry",
+    )
+    _require_type(
+        telemetry["disabled_delivery"],
+        bool,
+        "report compatibility telemetry",
+        "disabled_delivery",
+    )
+
+    celery = _require_exact_keys(
+        compatibility["celery"],
+        {
+            "always_eager",
+            "app_name",
+            "dispatch_mode",
+            "eager_propagates",
+            "eager_task_invoked",
+            "result_iterations",
+        },
+        "report compatibility celery",
+    )
+    for name in {"always_eager", "eager_propagates", "eager_task_invoked"}:
+        _require_type(celery[name], bool, "report compatibility celery", name)
+    for name in {"app_name", "dispatch_mode"}:
+        _require_type(celery[name], str, "report compatibility celery", name)
+    _require_number(
+        celery["result_iterations"], "report compatibility celery", "result_iterations"
+    )
+    if not celery["always_eager"] or not celery["eager_task_invoked"]:
+        raise _semantic_error(
+            "report compatibility celery", "offline eager task must be invoked"
+        )
+
+    frontend = _require_exact_keys(
+        compatibility["frontend_fixtures"],
+        {"fixture_schema_assertion", "required_exports", "runtime"},
+        "report compatibility frontend_fixtures",
+    )
+    _require_type(
+        frontend["fixture_schema_assertion"],
+        str,
+        "report compatibility frontend_fixtures",
+        "fixture_schema_assertion",
+    )
+    _require_type(
+        frontend["runtime"], str, "report compatibility frontend_fixtures", "runtime"
+    )
+    _require_type(
+        frontend["required_exports"],
+        list,
+        "report compatibility frontend_fixtures",
+        "required_exports",
+    )
+    if not frontend["required_exports"] or not all(
+        isinstance(name, str) for name in frontend["required_exports"]
+    ):
+        raise _semantic_error(
+            "report compatibility frontend_fixtures",
+            "required_exports must be string names",
+        )
+
+
 def _validate_manifest(manifest: dict[str, Any]) -> None:
     _require_exact_keys(
         manifest,
@@ -161,7 +499,10 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
         manifest["files"], {"report.json", "report.md"}, "manifest"
     )
     if not all(
-        isinstance(digest, str) and len(digest) == 64 for digest in files.values()
+        isinstance(digest, str)
+        and len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest)
+        for digest in files.values()
     ):
         raise _semantic_error("manifest", "file digests must be SHA-256 strings")
 
@@ -188,11 +529,24 @@ def _validate_report(report: dict[str, Any]) -> None:
     compatibility = _require_exact_keys(
         report["compatibility"], REQUIRED_COMPATIBILITY, "report"
     )
-    _require_exact_keys(report["normalization"], REQUIRED_NORMALIZATION, "report")
-    if not all(isinstance(result, dict) for result in simulators.values()):
-        raise _semantic_error("report", "simulator results must be objects")
-    if not all(isinstance(result, dict) for result in compatibility.values()):
-        raise _semantic_error("report", "compatibility results must be objects")
+    normalization = _require_exact_keys(
+        report["normalization"], REQUIRED_NORMALIZATION, "report normalization"
+    )
+    expected_normalization = {
+        "durations": "[NORMALIZED DURATION]",
+        "environment": "[NORMALIZED ENVIRONMENT]",
+        "ids": "normalized",
+        "paths": "[NORMALIZED PATH]",
+        "provider_output": "[NORMALIZED PROVIDER OUTPUT]",
+        "secrets": "[REDACTED]",
+        "timestamps": "normalized",
+    }
+    if normalization != expected_normalization:
+        raise _semantic_error(
+            "report normalization", "normalization markers are invalid"
+        )
+    _validate_simulators(simulators)
+    _validate_compatibility(compatibility)
 
 
 def _verify_layout(root: Path) -> None:

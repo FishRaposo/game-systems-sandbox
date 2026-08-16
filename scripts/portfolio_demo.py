@@ -28,6 +28,9 @@ if str(PROJECT_ROOT) not in sys.path:
 DEFAULT_OUTPUT = (
     PROJECT_ROOT / "artifacts" / "portfolio" / "game-systems-sandbox-evidence"
 )
+FRONTEND_CONTRACT_FIXTURE = (
+    PROJECT_ROOT / "tests" / "fixtures" / "golden" / "frontend-mock-data-contract.json"
+)
 REQUIRED_FILES = ("manifest.json", "report.json", "report.md", "checksums.sha256")
 OFFLINE_EVIDENCE_ENV = {
     "CELERY_BROKER_URL": "memory://",
@@ -193,7 +196,36 @@ def _api_evidence() -> dict[str, Any]:
     try:
         with TestClient(main.app) as client:
             success = client.post("/simulate/combat", json=_fixtures()["combat"])
-            client.post("/simulate/monte-carlo", json=_fixtures()["monte-carlo"])
+            monte_carlo = client.post(
+                "/simulate/monte-carlo", json=_fixtures()["monte-carlo"]
+            )
+            if monte_carlo.status_code != 200:
+                raise AssertionError(
+                    f"Monte Carlo API returned {monte_carlo.status_code}, expected 200"
+                )
+            monte_carlo_payload = monte_carlo.json()
+            required_monte_carlo_keys = {
+                "avg_rounds",
+                "draws",
+                "f1_wins",
+                "f2_wins",
+                "iterations",
+                "seed",
+                "win_rate_f1",
+            }
+            if (
+                not isinstance(monte_carlo_payload, dict)
+                or set(monte_carlo_payload) != required_monte_carlo_keys
+                or not all(
+                    isinstance(monte_carlo_payload[key], (int, float))
+                    and not isinstance(monte_carlo_payload[key], bool)
+                    for key in required_monte_carlo_keys
+                )
+                or monte_carlo_payload["iterations"] <= 0
+            ):
+                raise AssertionError(
+                    "Monte Carlo API returned an invalid response shape"
+                )
             preset_list = client.get("/presets")
             preset_lookup = client.get("/presets/common_loot_table")
             config_import = client.post(
@@ -213,6 +245,9 @@ def _api_evidence() -> dict[str, Any]:
         main.probe_database, main.telemetry.enabled = original_probe, original_telemetry
     return {
         "combat_response_status": success.status_code,
+        "monte_carlo_iterations": monte_carlo_payload["iterations"],
+        "monte_carlo_response_keys": sorted(monte_carlo_payload),
+        "monte_carlo_response_status": monte_carlo.status_code,
         "preset_list_status": preset_list.status_code,
         "preset_lookup_status": preset_lookup.status_code,
         "config_import_status": config_import.status_code,
@@ -274,27 +309,38 @@ def _celery_evidence(worker: Any) -> dict[str, Any]:
 
 
 def _frontend_fixture_evidence() -> dict[str, Any]:
-    required_exports = [
-        "createRng",
-        "mockCombat",
-        "mockLoot",
-        "mockMonteCarlo",
-        "MOCK_PRESETS",
-        "MOCK_RUNS",
-    ]
-    module = (PROJECT_ROOT / "frontend" / "src" / "lib" / "mockData.ts").read_text(
-        encoding="utf-8"
-    )
-    test_contract = (
-        PROJECT_ROOT / "frontend" / "tests" / "lib" / "mockData.test.ts"
-    ).read_text(encoding="utf-8")
+    try:
+        contract = json.loads(FRONTEND_CONTRACT_FIXTURE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise AssertionError("Frontend fixture contract is malformed") from error
+    if not isinstance(contract, dict) or set(contract) != {
+        "format_version",
+        "module",
+        "required_exports",
+        "test_describe",
+        "test_file",
+    }:
+        raise AssertionError("Frontend fixture contract has an invalid schema")
+    required_exports = contract["required_exports"]
+    if (
+        contract["format_version"] != 1
+        or not isinstance(contract["module"], str)
+        or not isinstance(contract["test_file"], str)
+        or not isinstance(contract["test_describe"], str)
+        or not isinstance(required_exports, list)
+        or not required_exports
+        or not all(isinstance(name, str) and name for name in required_exports)
+    ):
+        raise AssertionError("Frontend fixture contract has invalid values")
+    module = (PROJECT_ROOT / contract["module"]).read_text(encoding="utf-8")
+    test_contract = (PROJECT_ROOT / contract["test_file"]).read_text(encoding="utf-8")
     missing = [name for name in required_exports if f"{name}" not in module]
-    if missing or 'describe("mockCombat"' not in test_contract:
+    if missing or contract["test_describe"] not in test_contract:
         raise AssertionError(f"Frontend fixture contract is incomplete: {missing}")
     return {
         "fixture_schema_assertion": "passed",
         "required_exports": required_exports,
-        "runtime": "not-executed-by-offline-evidence",
+        "runtime": "static-contract-validated",
     }
 
 
