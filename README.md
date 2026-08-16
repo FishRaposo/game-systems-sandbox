@@ -200,7 +200,8 @@ curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '
 # TypeScript — requires declared npm dependencies (not installed in the current checkout)
 npx tsc --noEmit && npx vitest run
 
-# Python — focused Task 1 self-containment checks: 10 passed; broader bridge integration
+# Python — focused Task 1 self-containment checks are recorded with exact commands
+# in `.superpowers/sdd/game-systems-sandbox/task-1-report.md`; broader bridge integration
 # config import/export, telemetry no-op, DB fallback, worker, integration
 .venv/Scripts/python -m pytest -q
 ```
