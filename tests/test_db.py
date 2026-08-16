@@ -124,6 +124,22 @@ def test_sqlite_probe_then_alembic_upgrade_is_idempotent(tmp_path, monkeypatch):
     assert result.returncode == 0, result.stderr
 
 
+def test_alembic_offline_sql_generation_does_not_inspect_mock_connection(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'offline.db'}"
+    environment = {**os.environ, "DATABASE_URL": database_url}
+
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
+        cwd=str(Path(__file__).resolve().parent.parent),
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "CREATE TABLE simulation_runs" in result.stdout
+
+
 def test_failed_db_write_updates_metadata_to_the_memory_backend(monkeypatch):
     monkeypatch.setattr(db_module, "db_available", True)
 

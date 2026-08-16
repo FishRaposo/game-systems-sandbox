@@ -10,7 +10,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 
-from alembic import op
+from alembic import context, op
 
 # revision identifiers, used by Alembic.
 revision: str = "0001_initial"
@@ -21,6 +21,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    if context.is_offline_mode():
+        op.create_table(
+            "simulation_runs",
+            sa.Column("id", sa.String(length=36), nullable=False),
+            sa.Column("kind", sa.String(length=32), nullable=False),
+            sa.Column("summary", sa.JSON(), nullable=False),
+            sa.Column("iterations", sa.Integer(), nullable=True),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+            sa.PrimaryKeyConstraint("id"),
+        )
+        op.create_index(
+            "ix_simulation_runs_kind", "simulation_runs", ["kind"], unique=False
+        )
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     if "simulation_runs" not in inspector.get_table_names():
