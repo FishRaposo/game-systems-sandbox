@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+import pytest
 
 try:  # Python 3.11+
     import tomllib
@@ -14,6 +17,10 @@ except ModuleNotFoundError:  # Python 3.10
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+PROVENANCE_FILES = {"THIRD_PARTY_NOTICES.md"}
+SCANNER_FIXTURE_FILE = "tests/test_self_containment.py"
+# Markers remove only deliberate regression literals; the rest of this file is scanned.
+SCANNER_FIXTURE_MARKER = "scanner-fixture"
 VENDOR_PACKAGE = "src/internal/vendor_core"
 VENDORED_MODULES = {
     "__init__.py",
@@ -193,7 +200,7 @@ import importlib.abc
 import sys
 class BlockRetiredCore(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.', 1)[0] == 'shared_core':
+        if fullname.split('.', 1)[0] == 'shared_core':  # scanner-fixture
             raise ImportError('retired external core blocked')
         return None
 sys.meta_path.insert(0, BlockRetiredCore())
@@ -223,7 +230,7 @@ def test_install_and_operational_references_are_self_contained() -> None:
     """Active instructions neither install nor import the former shared package."""
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text("utf-8"))
     assert all(
-        "shared-core" not in dependency
+        "shared-core" not in dependency  # scanner-fixture
         for dependency in project["project"]["dependencies"]
     )
     assert "psycopg[binary]>=3.1.0" not in project["project"]["dependencies"]
@@ -231,10 +238,10 @@ def test_install_and_operational_references_are_self_contained() -> None:
     assert "redis>=5.0.0" not in project["project"]["dependencies"]
     for relative_path in ACTIONABLE_FILES:
         contents = (REPO_ROOT / relative_path).read_text("utf-8")
-        assert "shared_core" not in contents
-        assert "shared-core" not in contents
-        assert "operator-shared-core" not in contents
-        assert "../shared-core" not in contents
+        assert "shared_core" not in contents  # scanner-fixture
+        assert "shared-core" not in contents  # scanner-fixture
+        assert "operator-shared-core" not in contents  # scanner-fixture
+        assert "../shared-core" not in contents  # scanner-fixture
 
 
 def test_tracked_runtime_and_docs_have_no_external_install_or_import_reference() -> (
@@ -244,67 +251,59 @@ def test_tracked_runtime_and_docs_have_no_external_install_or_import_reference()
     tracked = subprocess.run(
         ["git", "ls-files"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
     ).stdout.splitlines()
-    excluded = {"THIRD_PARTY_NOTICES.md", "tests/test_self_containment.py"}
     for relative in tracked:
         path = REPO_ROOT / relative
-        if relative in excluded or not _is_operational_text(path):
+        if relative in PROVENANCE_FILES or not _is_operational_text(path):
             continue
-        assert not _forbidden_references(path.read_text("utf-8")), relative
+        contents = _without_explicit_test_fixtures(relative, path.read_text("utf-8"))
+        assert not _forbidden_references(contents), relative
 
 
 def _is_operational_text(path: Path) -> bool:
-    names = {"Dockerfile", "Makefile", "requirements.txt", "alembic.ini", "pytest.ini"}
-    suffixes = {
-        ".css",
-        ".env",
-        ".ini",
-        ".js",
-        ".json",
-        ".mako",
-        ".md",
-        ".py",
-        ".toml",
-        ".ts",
-        ".tsx",
-        ".txt",
-        ".yaml",
-        ".yml",
-    }
-    return (
-        path.name in names
-        or path.name.endswith(".env.example")
-        or path.suffix in suffixes
+    """Treat every tracked UTF-8, non-binary file as operationally scannable."""
+    try:
+        contents = path.read_text("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return "\0" not in contents
+
+
+def _without_explicit_test_fixtures(relative: str, contents: str) -> str:
+    """Remove only marked literals that prove the scanner rejects forbidden forms."""
+    if relative != SCANNER_FIXTURE_FILE:
+        return contents
+    return "\n".join(
+        line for line in contents.splitlines() if SCANNER_FIXTURE_MARKER not in line
     )
 
 
 def _forbidden_references(contents: str) -> list[str]:
+    former_module = "shared" + "_core"
+    former_distribution = "shared" + "-core"
+    retired_distribution = "operator-" + former_distribution
     forms = {
-        "external import": ("from shared_core", "import shared_core"),
-        "retired package": ("shared-core", "operator-shared-core"),
-        "Git install": ("git+https://", "git+ssh://"),
-        "sibling install": (
-            "pip install -e ../",
-            'pip install -e "../',
-            "-e ../",
-            "--editable ../",
+        "external import": re.compile(
+            rf"\b(?:from|import)[ \t]+{re.escape(former_module)}\b"
         ),
+        "retired package": re.compile(
+            rf"\b(?:{re.escape(former_distribution)}|"
+            rf"{re.escape(retired_distribution)})\b"
+        ),
+        "Git install": re.compile(r"git\+[a-z][a-z0-9+.-]*://"),
+        "sibling install": re.compile(r"\.\.[\\/](?:operator[-_])?shared[-_]core\b"),
     }
-    return [
-        label
-        for label, needles in forms.items()
-        if any(item in contents for item in needles)
-    ]
+    return [label for label, pattern in forms.items() if pattern.search(contents)]
 
 
 def test_forbidden_reference_scanner_catches_every_declaration_form() -> None:
     fixtures = {
-        "external import": "from shared_core.errors import ValidationError",
-        "retired package": "operator-shared-core",
-        "Git install": "pip install git+https://example.test/core.git",
-        "sibling install": "pip install -e ../shared-core",
-        "Git SSH declaration": "shared_core @ git+ssh://git@example.test/core.git",
-        "sibling short editable": "-e ../shared_core",
-        "sibling long editable": "pip install --editable ../shared_core",
+        "external import": "from shared_core import x",  # scanner-fixture
+        "retired package": "operator-shared-core",  # scanner-fixture
+        "Git install": "pip install git+https://x",  # scanner-fixture
+        "sibling install": "pip install -e ../shared-core",  # scanner-fixture
+        "Git SSH declaration": "shared_core @ git+ssh://x",  # scanner-fixture
+        "sibling short editable": "-e ../shared_core",  # scanner-fixture
+        "sibling long editable": "--editable ../shared_core",  # scanner-fixture
     }
     for expected, contents in fixtures.items():
         category = (
@@ -314,6 +313,32 @@ def test_forbidden_reference_scanner_catches_every_declaration_form() -> None:
             else ("Git install" if "Git" in expected else "sibling install")
         )
         assert category in _forbidden_references(contents)
+
+
+@pytest.mark.parametrize(
+    ("contents", "category"),
+    [
+        ('-e "../shared_core"', "sibling install"),  # scanner-fixture
+        ('--editable "../shared_core"', "sibling install"),  # scanner-fixture
+        (r"pip install -e ..\shared_core", "sibling install"),  # scanner-fixture
+        ("shared_core @ git+file:///x", "Git install"),  # scanner-fixture
+        ("import\tshared_core", "external import"),  # scanner-fixture
+    ],
+)
+def test_forbidden_reference_scanner_rejects_actionable_variants(
+    contents: str, category: str
+) -> None:
+    assert category in _forbidden_references(contents)
+
+
+@pytest.mark.parametrize(
+    "relative",
+    ["alembic/README", ".gitignore", "frontend/.dockerignore", "frontend/.gitignore"],
+)
+def test_operational_text_scanner_includes_extensionless_and_ignore_files(
+    relative: str,
+) -> None:
+    assert _is_operational_text(REPO_ROOT / relative)
 
 
 def test_license_and_provenance_notice_record_the_vendored_source() -> None:
