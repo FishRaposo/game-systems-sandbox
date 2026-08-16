@@ -42,11 +42,35 @@ Design choices and trade-offs behind the sandbox.
 
 ## 7. Best-effort, fire-and-forget telemetry
 
-- **Decision**: Emit simulation events to the `real-time-analytics-stack` via `src.internal.vendor_core.clients.BaseHTTPClient`, swallowing every failure and never retrying beyond one attempt.
+- **Decision**: Keep a repository-owned telemetry-publisher protocol. Use a
+  disabled publisher by default and an optional HTTP `/events` adapter via the
+  vendored client, swallowing every failure and never retrying beyond one attempt.
 - **Rationale**: Observability must never break or slow a simulation. Disabled by default so the offline path makes zero network calls.
-- **Trade-off**: Delivery isn't guaranteed — acceptable for analytics.
+- **Trade-off**: Delivery isn't guaranteed, and no live feed is implied. The local
+  event contract can be adapted without coupling this utility to another repository.
 
 ## 8. Pydantic-validated, bounded inputs
 
 - **Decision**: Every endpoint validates ranges (rates in [0,1], positive HP, capped iterations/rounds/levels).
 - **Rationale**: Prevents pathological inputs (e.g. level 1,000,000 overflow, 10⁹ iterations) from hanging the subprocess or producing garbage, and returns a clean 422 instead.
+
+## 9. Dashboard with deterministic offline fallback
+
+- **Decision**: Ship the Next.js dashboard as a live-first developer UI that falls
+  back to browser-local deterministic demo data only on connection failure.
+- **Rationale**: Reviewers can inspect every simulator without infrastructure while
+  real API validation errors remain visible instead of being masked as demo results.
+- **Trade-off**: Browser demo fixtures are a compatibility contract, not a second
+  authoritative implementation. The TypeScript engine remains the simulation source
+  of truth.
+
+## 10. Reproducible evidence instead of an aggregate claim
+
+- **Decision**: Generate canonical JSON/Markdown/checksum evidence and report each
+  verification gate separately.
+- **Rationale**: Python, root TypeScript, frontend, browser, and Docker gates have
+  different prerequisites. One combined number or CI configuration would overstate
+  what actually ran locally.
+- **Trade-off**: The receipt is more verbose. It truthfully preserves the stable hash
+  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`
+  while keeping Docker, browser-final-status, and aggregate blockers explicit.

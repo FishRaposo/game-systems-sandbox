@@ -1,5 +1,9 @@
 # Implementation Plan - Game Systems Sandbox
 
+> **Historical and superseded.** This was the pre-delivery implementation sketch.
+> Do not execute its unchecked milestones. Current behavior is documented in
+> `README.md`; current deferred shelf scope is documented in `docs/roadmap.md`.
+
 This document details the step-by-step technical implementation plan and development milestones for **Game Systems Sandbox**.
 
 ---
@@ -20,8 +24,8 @@ The repository is structured as a standalone project conforming to operator work
 * **`src/simulators/monte_carlo.ts`**: Clones fighter models and runs nested simulation loops to compile win/loss records.
 * **`src/main.py`**: Python FastAPI wrapper executing simulators and reporting balance telemetry outputs.
 
-### 2.2 Shared Core Dependencies
-This service owns a private compatibility namespace for these standard layers:
+### 2.2 Vendored compatibility runtime
+The delivered service owns a package-private namespace for these standard layers:
 * `src.internal.vendor_core.config.BaseAppConfig`: Settings parsing, reading configs from `.env`.
 * `src.internal.vendor_core.database.DatabaseManager`: SQL database engine instantiation and session factories.
 * `src.internal.vendor_core.redis.RedisManager`: Caching connections and health checks.
@@ -50,7 +54,7 @@ The project development checklist is ordered into six milestones:
 - `[ ]` **Milestone 2 (Skeleton): Setup TypeScript configurations, package.json scripts, and Python FastAPI wrapper.**
 - `[ ]` **Milestone 3 (Core Loop): Build battle simulators, weighted loot resolver, and Monte Carlo loops.**
 - `[ ]` **Milestone 4 (Reliability): Handle infinite loop exceptions in combat, and clone objects to prevent state corruption.**
-- `[ ]` **Milestone 5 (Showcase): Run balance battle simulation comparing fighter parameters and output telemetry to analytics stack.**
+- `[ ]` **Milestone 5 (Showcase): Run balance battle simulation comparing fighter parameters and publish through a local telemetry protocol with an optional HTTP adapter.**
 - `[ ]` **Milestone 6 (Publish): Document combat math parameters, loot table algorithms, and simulation results.**
 
 ---
@@ -82,3 +86,9 @@ make clean            # Remove caches and temporary files
 ### 6.2 Manual Verification
 * Deploy local PostgreSQL and Redis containers with `make docker-up`.
 * Execute the runnable script demo `make demo` and review Loguru stdout records.
+
+These were planning targets, not current instructions. The dashboard, offline demo,
+local SQLite/eager defaults, evidence bundle, and package-private compatibility
+runtime are delivered. Parallel WASM, multi-fighter/status effects, agent economy,
+hosted experiments, auth, mandatory infrastructure, and storefront work remain
+deliberately deferred.

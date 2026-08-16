@@ -9,6 +9,11 @@ Built with **Next.js 14 (App Router) · React 18 · TypeScript · Tailwind ·
 lucide-react · recharts**. Tested with **Vitest + @testing-library/react** and
 **Playwright**.
 
+Finalization evidence captured **36 passing Vitest tests**, lint, TypeScript, and a
+production build with 11 static routes. The post-isolated-port Chromium run reached
+the smoke specs but did not return a final status within the bounded wait, so local
+browser smoke is not claimed green. Docker was unavailable locally.
+
 ---
 
 ## Quick start
@@ -103,7 +108,7 @@ npx tsc --noEmit   # type-check
 
 ---
 
-## Docker
+## Docker (optional, not locally executed in finalization)
 
 A `web` service is wired into the repo-root `docker-compose.yml`:
 
@@ -113,3 +118,7 @@ docker compose up web      # http://localhost:3000 (dev target, hot reload)
 
 The multi-stage `Dockerfile` installs the production image with
 `npm ci --omit=dev`; its runtime does not copy test or build tooling.
+
+The Docker/Compose path is optional infrastructure. The delivered developer UI does
+not require it: `npm run dev` works with browser-local demo data and needs no auth,
+hosted experiment service, or external telemetry endpoint.

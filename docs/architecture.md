@@ -9,7 +9,10 @@ This document details the architectural layout, component map, and execution lif
 The sandbox is a **polyglot, offline-first** service:
 
 1. **TypeScript simulation core (`src/simulators/`)** — the single source of truth for the game math: a seeded PRNG plus combat, loot, XP, Monte Carlo, economy, and balance-comparison modules. Each module has a paired `*_runner.ts` that reads a JSON argument and prints a JSON result, making it invokable as a CLI.
-2. **Python API backend (`src/main.py`)** — a FastAPI service that bridges to the TS runners, validates input with Pydantic, manages a preset library and config import/export, records run history, and emits best-effort telemetry. It reuses the `private compatibility core` spine for config, logging, errors, health, database, redis, HTTP clients, and Celery.
+2. **Python API backend (`src/main.py`)** — a FastAPI service that bridges to the TS runners, validates input with Pydantic, manages a preset library and config import/export, records run history, and publishes best-effort telemetry through a local protocol. Package-private vendored modules provide config, logging, errors, health, database, Redis, HTTP-client, and Celery compatibility.
+3. **Next.js dashboard (`frontend/`)** — shipped developer UI for the simulators,
+   balance comparison, and presets. It uses the API when reachable and deterministic
+   browser-local fixtures otherwise.
 
 Everything runs with **no API keys, no external database, broker, or network**. Local SQLite and eager Celery are deterministic defaults; PostgreSQL, Redis workers, and telemetry are explicit opt-ins.
 
@@ -40,7 +43,9 @@ graph TD
 
     Bridge -->|subprocess + JSON| TS
     History -->|SQLite default; memory fallback| DB[(SQLAlchemy)]
-    Telemetry -->|POST /events| RTAS[real-time-analytics-stack]
+    Telemetry -->|optional HTTP /events adapter| Endpoint[configured endpoint]
+    Dashboard[Next.js dashboard] -->|REST when available| Main
+    Dashboard -->|offline fallback| LocalData[deterministic demo data]
 ```
 
 ---
@@ -92,13 +97,40 @@ All randomness flows through `rng.ts` (a `mulberry32` PRNG). Every simulator acc
 
 ---
 
-## 6. Persistence & Telemetry (both optional)
+## 6. Persistence & Telemetry Boundaries
 
 - **Run history** (`src/db.py`): local SQLite is the default backend (schema via Alembic); PostgreSQL is an explicit setting override. A capped in-memory ring buffer is retained as a fallback, and `GET /runs` reads the active backend.
-- **Telemetry** (`src/telemetry.py`): when `TELEMETRY_ENABLED`, each run POSTs an event to the analytics stack `/events` endpoint through `src.internal.vendor_core.clients.BaseHTTPClient`. Disabled by default and a no-op on any failure — telemetry never breaks a simulation.
+- **Telemetry protocol** (`src/runtime.py`): the API depends on a local
+  `TelemetryPublisher` shape, not on an external analytics repository.
+- **Disabled publisher**: the default path makes no network call.
+- **Optional HTTP adapter** (`src/telemetry.py`): when `TELEMETRY_ENABLED`, it POSTs
+  the local event shape to a configured `/events` endpoint through the vendored HTTP
+  client. Any failure returns `False`; telemetry never breaks a simulation.
 
 ---
 
 ## 7. Background Work
 
 `src/worker.py` builds a Celery app via `src.internal.vendor_core.tasks.create_celery_app` in eager mode by default, so it is importable and callable without a broker. `simulate_monte_carlo_batch` and `compare_balance_batch` can move to a Redis worker when that integration is explicitly enabled.
+
+## 8. Evidence and compatibility
+
+`scripts/portfolio_demo.py` drives all six TypeScript runners through the Python
+bridge and records API, preset, history, telemetry-disabled, eager-worker, and static
+frontend-contract evidence. `scripts/verify_portfolio_evidence.py` verifies canonical
+JSON/Markdown bytes and checksums without third-party dependencies. The stable
+reproducibility hash is
+`6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+
+The vendored compatibility runtime is package-private under
+`src.internal.vendor_core`; its source commit and local import-safe patches are
+recorded in `THIRD_PARTY_NOTICES.md`. There is no sibling path, former-package
+import, or Git-URL runtime dependency.
+
+## 9. Deferred architecture
+
+The delivered utility remains single-process at the TypeScript simulation boundary.
+Parallel worker-thread/WASM execution, multi-fighter/status-effect combat, an
+agent-based economy, hosted experiments, authentication, mandatory external
+infrastructure, and storefront work are shelf scope, not incomplete requirements of
+the offline developer utility.

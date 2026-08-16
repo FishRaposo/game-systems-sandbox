@@ -2,8 +2,9 @@
 
 Exposes every simulator (combat, monte-carlo, loot, xp, economy), an A/B balance
 comparison, a JSON preset library, and config import/export. Each simulation run
-optionally emits best-effort telemetry to the real-time-analytics-stack and is
-recorded to a run history (PostgreSQL when available, in-memory otherwise).
+optionally publishes best-effort telemetry through a configured HTTP adapter and is
+recorded to a run history (local SQLite by default, PostgreSQL as an opt-in, with an
+in-memory fallback).
 
 Runs fully offline: no API keys, external database, broker, or network are required. The
 only runtime dependency for the simulator endpoints is a Node.js/`tsx` runtime

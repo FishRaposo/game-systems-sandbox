@@ -1,18 +1,17 @@
 """Best-effort simulation telemetry.
 
-Every simulation run can emit a lightweight event to the
-``real-time-analytics-stack`` ``/events`` ingest endpoint so a live dashboard can
-show simulation throughput, popular simulator types, and balance experiments as
-they happen.
+Every simulation run can publish a lightweight repository-owned event shape. The
+disabled publisher is the default; this optional HTTP adapter POSTs to a configured
+``/events`` endpoint when explicitly enabled.
 
 This is strictly *best-effort*: telemetry must never break a simulation. When
-the analytics stack is unreachable (the common offline/test case) we log at debug
+the configured endpoint is unreachable (the common offline/test case) we log at debug
 and return ``False`` — no exception escapes. Emission is also globally disabled
 unless ``TELEMETRY_ENABLED`` is true, so the default offline experience makes no
 network calls at all.
 
-Built on the private compatibility core's :class:`BaseHTTPClient` for correlation-ID
-forwarding and retry/backoff consistency with the rest of the portfolio.
+Built on the package-private vendored :class:`BaseHTTPClient` for correlation-ID
+forwarding and bounded retry/backoff behavior.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ from src.internal.vendor_core.clients import BaseHTTPClient
 
 
 class TelemetryEmitter:
-    """Posts simulation events to the analytics stack, swallowing all failures."""
+    """Optional HTTP adapter that swallows every delivery failure."""
 
     def __init__(
         self,

@@ -1,5 +1,9 @@
 # Execution Plan — Game Systems Sandbox
 
+> **Historical implementation record.** This plan describes the original expansion
+> from the early simulator MVP. It is not an actionable backlog. Current delivered
+> behavior and deliberate deferrals live in `README.md` and `docs/roadmap.md`.
+
 How the project was taken from a ~65% MVP (four TS simulators + a thin Python
 bridge) to a fully-implemented, tested, documented state. This is the record of
 what was built and why, in the order it was built.
@@ -18,7 +22,7 @@ what was built and why, in the order it was built.
 1. No determinism → balance comparison and golden tests impossible.
 2. No economy simulator; no balance-comparison mode.
 3. No preset library, no config import/export.
-4. No telemetry to the analytics stack.
+4. No local telemetry boundary or optional adapter.
 5. No graceful DB persistence / fallback; no Alembic.
 6. No Celery worker.
 7. Thin test coverage (health only on the Python side).
@@ -68,12 +72,30 @@ what was built and why, in the order it was built.
 - Expanded architecture / design-decisions / failure-modes / roadmap / security.
 - Updated AGENTS.md and the Makefile.
 
+### Later finalization work
+
+- Absorbed the exact server compatibility closure into
+  `src.internal.vendor_core`, with MIT attribution and no sibling/Git-URL runtime
+  dependency.
+- Delivered the Next.js dashboard with offline demo fallback and separate frontend
+  gates.
+- Added canonical offline evidence tooling. The stable reproducibility hash is
+  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+- Replaced external analytics coupling with a local telemetry protocol and optional
+  best-effort HTTP adapter.
+
 ## Verification
 
 - `ruff format` + `ruff check src tests examples` → clean.
 - Historical baseline: `pytest -q` → **81 passed** (~4s).
 - Historical baseline: `npx tsc --noEmit` → clean; `npx vitest run` → **55 passed**.
 - `npx tsx examples/run_demo.ts` and `python examples/run_demo.py` → exit 0.
+
+The counts above are historical baselines, not current totals. The finalization
+record separately captured 13 focused scanner tests, 118 Python tests with 9 real-TSX
+integration skips, 24 evidence tests, 56 root Vitest tests, and 36 frontend Vitest
+tests. Docker was unavailable, and neither the post-port Chromium run nor a later
+full aggregate returned a final status within the bounded wait.
 
 ## Notable decisions / pitfalls
 

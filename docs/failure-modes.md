@@ -40,11 +40,15 @@ Anticipated failure modes, how they're detected, and how the system responds.
 - **Impact**: Run history can't persist.
 - **Mitigation (implemented)**: Local SQLite is the default; an optional PostgreSQL probe uses a short connect timeout (~1s, ~2s worst case for dual-stack `localhost`). If persistence fails, `db_available` becomes `False` and the app uses its in-memory ring buffer. `/runs` and `record()` work either way. The health endpoint reports the DB as `offline` without failing requests. Covered by `tests/test_db.py`.
 
-## 7. Analytics stack unreachable (telemetry)
+## 7. Optional telemetry endpoint unreachable
 
-- **Cause**: The `real-time-analytics-stack` is down or unconfigured.
+- **Cause**: The configured HTTP adapter endpoint is down or unconfigured.
 - **Impact**: Telemetry events can't be delivered.
-- **Mitigation (implemented)**: Emission is **best-effort** — `TelemetryEmitter.emit` swallows every exception, retries at most once, and returns `False`. Disabled by default. A simulation never fails because telemetry failed. Covered by `tests/test_telemetry.py`.
+- **Mitigation (implemented)**: The repository-owned telemetry protocol defaults to
+  a disabled publisher. The optional HTTP adapter is **best-effort** —
+  `TelemetryEmitter.emit` swallows every exception, retries at most once, and returns
+  `False`. A simulation never fails because telemetry failed. Covered by
+  `tests/test_telemetry.py`.
 
 ## 8. Celery broker absent
 
@@ -57,3 +61,13 @@ Anticipated failure modes, how they're detected, and how the system responds.
 - **Cause**: Malformed JSON, missing `kind`/`params`, unsafe preset name (path traversal).
 - **Impact (naive)**: Corrupt files or a 500.
 - **Mitigation (implemented)**: `validate_config` enforces a schema and a strict name regex (`[A-Za-z0-9_-]+`), blocking path traversal. Bad input → `ValidationError` (400); missing preset → `NotFoundError` (404). Corrupt files in `configs/` are skipped during listing, not fatal.
+
+## 10. Optional verification tooling unavailable
+
+- **Cause**: Docker is not installed, Chromium is not installed/responding, or a
+  bounded aggregate verification run exceeds the harness wait.
+- **Impact**: Compose/image, browser-smoke, or aggregate final status is unknown; it
+  does not invalidate separately captured unit, package, or evidence gates.
+- **Mitigation**: Keep these outcomes separate. CI installs Chromium, while Docker
+  remains an optional integration check. Finalization records the observed local
+  blockers instead of converting configured CI coverage into a local pass.

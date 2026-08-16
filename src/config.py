@@ -28,7 +28,7 @@ class AppConfig(BaseAppConfig):
     SIM_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=120)
 
     # --- Telemetry ---------------------------------------------------------
-    # Real-time-analytics-stack ingest base URL. Events POST to {URL}/events.
+    # Optional HTTP telemetry-adapter base URL. Events POST to {URL}/events.
     TELEMETRY_ENDPOINT: str = "http://localhost:8000"
     # Off by default so the offline/test experience makes no network calls.
     TELEMETRY_ENABLED: bool = False

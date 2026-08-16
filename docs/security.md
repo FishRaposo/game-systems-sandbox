@@ -38,10 +38,18 @@ This service **deliberately spawns child processes** (`tsx` running the TypeScri
 ## 5. Secrets & configuration
 
 - All configuration comes from environment variables / `.env` via `src.internal.vendor_core.config.BaseAppConfig`; secrets use `SecretStr`.
-- No API keys are required to run. The app makes **no outbound network calls by default** — telemetry is opt-in (`TELEMETRY_ENABLED`) and best-effort.
+- No API keys are required to run. The app makes **no outbound network calls by
+  default** — the local telemetry protocol uses a disabled publisher unless the
+  optional HTTP adapter is enabled with `TELEMETRY_ENABLED`.
 
 ## 6. Operational notes
 
 - **CORS** defaults to `*` for local development; restrict `CORS_ALLOWED_ORIGINS` in any shared deployment.
-- **No auth** is built in — this is a developer tool. Put it behind a gateway / auth layer before exposing it beyond localhost.
-- Telemetry and persistence are optional; disabling them removes the only external dependencies.
+- **No auth** is built in — this is a local developer utility, not a hosted or
+  multi-tenant service. Authentication and hosted experiment sharing are deferred;
+  put any independently deployed instance behind an appropriate gateway.
+- Telemetry, PostgreSQL, Redis, and external Celery workers are optional. The local
+  SQLite/eager/disabled-telemetry path needs no external service.
+- Secret and dependency scans target tracked operational text. Example environment
+  values are placeholders, and no credential is required by tests, evidence, or the
+  dashboard demo.

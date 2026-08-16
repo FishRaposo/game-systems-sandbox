@@ -1,4 +1,4 @@
-# Roadmap — Game Systems Sandbox
+# Roadmap and deferred shelf — Game Systems Sandbox
 
 ---
 
@@ -20,25 +20,35 @@
 - **Economy simulator** — gold sink/source with money-supply-driven inflation over rounds.
 - **Balance comparison** — A/B configs run under one seed, diffed stats + verdict.
 - **Preset library** — JSON presets under `configs/` (list/get/save) + validated config import/export.
-- **Telemetry** — best-effort event emission to the real-time-analytics-stack.
+- **Telemetry** — repository-owned best-effort publisher protocol with a disabled
+  default and optional HTTP adapter.
 - **Graceful persistence** — SQLite-default run history with PostgreSQL opt-in and in-memory fallback; Alembic migrations.
 - **Background work** — Celery tasks for batched sweeps via `src.internal.vendor_core.tasks`.
 - Full API surface (simulate/balance/presets/config/runs/health) ready for a dashboard.
 
-## Milestone 3 — Interactive dashboard (planned)
+## Milestone 3 — Interactive dashboard and evidence (done)
 
-> The API already exposes everything a dashboard needs; the UI is a later stage.
+- Next.js stat editors with live API calls and deterministic offline demo fallback.
+- Monte Carlo win/loss charts, loot histograms, XP curves, and economy plots.
+- Balance-compare side-by-side view and preset import/export.
+- Root release contracts plus frontend unit/lint/type/build contracts.
+- Canonical four-file offline evidence bundle and verifier; reproducibility hash
+  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+- Compatibility runtime absorbed into a package-private namespace with exact MIT
+  provenance and no sibling/Git-URL dependency.
 
-- Stat editors with live re-simulation.
-- Monte Carlo win/loss charts, loot histograms, XP curve plots, economy price-index lines.
-- Balance-compare side-by-side view.
-- Live event feed sourced from the analytics-stack WebSocket.
-- Round-by-round combat replay.
-
-## Milestone 4 — Deeper modeling (future)
+## Deferred shelf scope
 
 - Parallel Monte Carlo via Node worker threads / WASM for 100k+ runs.
 - Multi-fighter party combat, turn order, targeting AI.
 - Status effects (poison, stun, regen, shields).
 - Agent-based economy with production curves and price discovery.
 - Persisted, shareable named experiments with historical comparison.
+- Hosted experiment service, authentication, and multi-tenant controls.
+- Mandatory PostgreSQL, Redis, Celery, or telemetry infrastructure.
+- Deployment operations, commercial licensing, and storefront work.
+
+These are possible future product directions, not unfinished requirements for the
+finalized offline developer utility. Browser smoke, Docker, and a later aggregate
+verification run also remain unclaimed locally where their final statuses were not
+captured.

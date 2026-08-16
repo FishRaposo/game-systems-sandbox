@@ -1,3 +1,5 @@
+Monte Carlo battle/balance analysis as a developer utility — balance your RPG combat with simulation.
+
 # Game Systems Sandbox
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178c6?logo=typescript&logoColor=white)
@@ -6,9 +8,9 @@
 ![Vitest](https://img.shields.io/badge/Vitest-dependencies_required-6e9f18?logo=vitest&logoColor=white)
 ![Pytest](https://img.shields.io/badge/Pytest-offline--first-0a9edc?logo=pytest&logoColor=white)
 
-## A TypeScript + Python hybrid sandbox for simulating, testing, and balancing core RPG game systems — seeded combat, weighted loot, XP curves, Monte Carlo battle analysis, virtual-economy inflation, and A/B balance comparison.
-
----
+TypeScript supplies the deterministic simulation engine; Python supplies the API,
+runtime adapters, evidence tooling, and compatibility layer; the Next.js dashboard
+supplies an offline-capable developer UI.
 
 ## Why This Exists
 
@@ -29,8 +31,15 @@ Everything runs **offline-first**: no API keys, external database, broker, or ne
 - **Balance comparison** *(new)* — `compareBalance(A, B, n, seed)` runs the same experiment under the **same seed** for two configs and diffs win rate, draws, and fight length, with a plain-language verdict.
 - **Preset library + import/export** *(new)* — JSON presets under `configs/` (load/list/save) plus validated config import/export, so configurations are shareable.
 - **Python ↔ TypeScript bridge** — `src/bridge.py` invokes the TS runners via subprocess, auto-detecting the fastest `tsx` runner and mapping failures to structured HTTP 502s.
-- **Best-effort telemetry** *(new)* — each run can POST an event to a configured endpoint via `src.internal.vendor_core.clients.BaseHTTPClient`; a no-op when disabled or unreachable.
+- **Local telemetry protocol** — simulations publish through a repository-owned,
+  best-effort protocol. The disabled publisher is the offline default; an optional
+  HTTP adapter can POST the same event shape to a configured endpoint.
 - **Graceful persistence** — run history records to local SQLite by default, preserves an in-memory fallback, and can opt into PostgreSQL without changing the API contract.
+- **Interactive dashboard** — the shipped Next.js UI covers all six simulation
+  views, balance comparison, and presets, with deterministic browser-side demo
+  data when the API is unavailable.
+- **Reproducible portfolio evidence** — the offline evidence bundle pins simulator,
+  API, compatibility, and static frontend-contract results to a canonical SHA-256.
 
 ## Architecture
 
@@ -55,7 +64,7 @@ graph TD
     Econ --> RNG
 
     History -->|"SQLite default; memory fallback"| DB[("SQLAlchemy\nlocal/offline")]
-    Telemetry -->|"optional POST"| Endpoint["configured telemetry endpoint"]
+    Telemetry -->|"optional HTTP adapter"| Endpoint["configured endpoint"]
     API --> Worker["Celery worker — src/worker.py\n(src.internal.vendor_core.tasks)"]
 
     classDef ts fill:#3178c6,color:#fff;
@@ -64,7 +73,9 @@ graph TD
     class DB,Endpoint,Worker opt;
 ```
 
-The dashed nodes (database, analytics stack, Celery worker) are all optional — the app runs and is fully testable without any of them.
+The dashed nodes (external database, configured HTTP endpoint, and external Celery
+worker) are optional. The default path uses SQLite, eager in-memory tasks, disabled
+telemetry, and no credentials or network.
 
 ## Tech Stack
 
@@ -76,8 +87,9 @@ The dashed nodes (database, analytics stack, Celery worker) are all optional —
 | Runtime support | Vendored `src/internal/vendor_core` modules (config, logging, errors, health, DB, redis, clients, tasks, testing) |
 | Persistence | SQLAlchemy + SQLite default, PostgreSQL optional, Alembic migrations |
 | Background work | Celery eager by default; Redis worker optional |
-| Telemetry sink | `real-time-analytics-stack` `/events` (optional) |
+| Telemetry | Local best-effort publisher protocol; disabled default; optional HTTP `/events` adapter |
 | Tests | Vitest (TS), Pytest + pytest-asyncio (Python) |
+| Dashboard | Next.js 14 + React + Recharts; offline demo fallback |
 
 ## Directory Structure
 
@@ -100,8 +112,11 @@ game-systems-sandbox/
 │   ├── db.py                  # DB probe + in-memory fallback + run history
 │   ├── models.py              # SQLAlchemy run-history model
 │   ├── worker.py              # Celery tasks (batched sims)
-│   ├── config.py              # AppConfig (extends private compatibility core)
+│   ├── runtime.py             # Local protocols and optional-runtime boundaries
+│   ├── config.py              # AppConfig over the vendored runtime
 │   └── errors.py              # Error re-exports
+├── frontend/                  # Next.js developer dashboard + offline demo data
+├── scripts/                   # Release-contract and reproducible-evidence tooling
 ├── configs/                   # JSON presets (combat, loot, xp, economy)
 ├── alembic/                   # DB migrations
 ├── tests/                     # Vitest (*.test.ts) + Pytest (test_*.py)
@@ -205,9 +220,8 @@ npm ci && npm run typecheck && npm test && npm run build
 # Dashboard (no backend required for unit tests)
 cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run build
 
-# Python — focused Task 1 self-containment checks are recorded with exact commands
-# in `.superpowers/sdd/game-systems-sandbox/task-1-report.md`; broader bridge integration
-# config import/export, telemetry no-op, DB fallback, worker, integration
+# Python — API, bridge, config, telemetry, DB fallback, worker, packaging,
+# release contracts, and evidence contracts
 .venv/Scripts/python -m pytest -q
 
 # Reproducibility, package, migration, and release-contract gates
@@ -217,7 +231,22 @@ make verify
 make verify-browser
 ```
 
-The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-free) and runs the **real** subprocess in `tests/test_integration.py` (auto-skipped when Node is unavailable). Golden tests pin XP thresholds, seeded combat output, and Monte Carlo distributions so scores can't silently drift.
+Executed finalization evidence is intentionally reported per gate, not as one
+uncaptured aggregate:
+
+- Task 1 scanner focus: **13 passed**.
+- Task 2 full Python suite: **118 passed, 9 skipped**; the skips are the real-`tsx`
+  integration cases when a local runner is unavailable.
+- Task 3 evidence suite: **24 passed**; canonical reproducibility hash
+  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+- Root Vitest: **56 passed**. Dashboard Vitest: **36 passed**.
+
+The Python suite mocks the `tsx` subprocess for fast API/bridge tests and keeps the
+real subprocess integration cases explicit. Golden tests pin XP thresholds, seeded
+combat output, and Monte Carlo distributions so scores cannot silently drift. A
+later full aggregate run did not return a final status within its bounded wait, the
+post-port browser smoke did not return a final exit status, and Docker was unavailable;
+none of those gates is represented as locally green.
 
 ## Known Limitations
 
@@ -225,6 +254,9 @@ The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-fre
 - **Single-threaded Monte Carlo** — N iterations run synchronously in one TS process. Worker threads or WASM would enable parallelism.
 - **Economy model is intentionally simple** — quantity-theory price index, no agent-level behavior, no goods production curve. It illustrates sink/source balance, not a full market sim.
 - **Telemetry is fire-and-forget** — events are best-effort and not retried beyond one attempt; delivery is not guaranteed.
+- **Developer utility, not a hosted product** — authentication, multi-tenant hosted
+  experiments, mandatory PostgreSQL/Redis/Celery infrastructure, deployment
+  operations, and storefront/licensing work are deliberately outside this pass.
 
 ## Roadmap
 
@@ -232,14 +264,25 @@ The Python suite mocks the `tsx` subprocess for API/bridge tests (fast, Node-fre
 - [x] **Phase 1** — Seeded PRNG, deterministic test mode, golden tests
 - [x] **Phase 2** — Economy simulator, balance compare, preset library, import/export, telemetry, graceful DB persistence + Alembic, Celery worker
 - [x] **Phase 3** — Web dashboard with offline demo fallback, charts, presets, and browser smoke coverage
-- [ ] **Phase 4** — Multi-fighter party combat, status effects (poison/stun/regen), agent-based economy
+- [ ] **Deferred shelf scope** — parallel worker-thread/WASM execution,
+  multi-fighter party combat, status effects (poison/stun/regen), agent-based
+  economy, hosted/shareable experiments, authentication, mandatory infrastructure,
+  and storefront work
 
 See [docs/roadmap.md](docs/roadmap.md) for detail.
 
-## Related Projects
+## Provenance and local boundaries
 
-- The optional telemetry sink accepts the documented `/events` payload when configured.
-- The Monte Carlo evaluation pattern is intentionally self-contained in this repository.
+- The HTTP telemetry adapter accepts the repository's documented local event protocol
+  and POSTs to a configured `/events` endpoint; no external analytics repository is
+  required.
+- The package-private infrastructure runtime was absorbed from archived v1.3.0
+  source commit `dbf276a7708da65b55e1f10b35af634b300d1f07`. The exact source name,
+  files, local patches, and MIT attribution are recorded in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the sole provenance exception
+  to the retired-dependency scanner.
+- The Monte Carlo analysis, evidence bundle, and dashboard fallback are self-contained
+  in this repository.
 
 ## License
 

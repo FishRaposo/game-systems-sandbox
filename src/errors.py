@@ -1,4 +1,4 @@
-"""Error types — re-exported from the private compatibility core.
+"""Error types — re-exported from the package-private vendored runtime.
 
 The simulator bridge raises ``ExternalServiceError`` (mapped to HTTP 502) when a
 TypeScript runner fails, and ``ValidationError`` / ``NotFoundError`` for bad

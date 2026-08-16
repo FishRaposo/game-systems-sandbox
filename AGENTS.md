@@ -2,11 +2,12 @@
 
 ## What This Is
 
-A hybrid RPG mechanics simulator and balancing sandbox. The simulation math lives
-in **TypeScript** (`src/simulators/`); a **Python FastAPI** service bridges to it,
-adds a preset library, config import/export, best-effort telemetry, optional
-persistence, and a Celery worker. Runs fully **offline** — no keys, DB, or network
-required for tests or the demo.
+A hybrid RPG mechanics simulator and balancing developer utility. The simulation
+math lives in **TypeScript** (`src/simulators/`); a **Python FastAPI** service
+bridges to it, adds presets, config import/export, a local telemetry-publisher
+protocol, optional persistence, and eager/optional Celery execution. A shipped
+**Next.js** dashboard uses the API when available and deterministic local demo data
+otherwise. The default path is offline: no keys, external DB, broker, or network.
 
 ## Architecture & Layout
 
@@ -15,7 +16,12 @@ required for tests or the demo.
   with a `*_runner.ts` JSON-in/JSON-out entry point.
 - **Python API** (`src/`): `main.py` (FastAPI + endpoints), `bridge.py` (subprocess
   bridge), `presets.py`, `telemetry.py`, `db.py` (probe + in-memory fallback),
-  `models.py`, `worker.py` (Celery), `config.py`.
+  `models.py`, `worker.py` (Celery), `runtime.py` (local protocols/adapters),
+  `config.py`.
+- **Dashboard** (`frontend/`): Next.js/React/Recharts views for all simulators,
+  balance comparison, and presets; browser-local demo fallback is the offline UI.
+- **Evidence** (`scripts/portfolio_demo.py`, `scripts/verify_portfolio_evidence.py`):
+  deterministic four-file evidence bundle and standard-library verifier.
 - **Presets**: JSON under `configs/`. **Migrations**: `alembic/`.
 - **Tests**: `tests/*.test.ts` (Vitest) + `tests/test_*.py` (Pytest).
 
@@ -28,7 +34,11 @@ required for tests or the demo.
   the `tsx` subprocess in unit/API tests; `test_integration.py` runs the real one
   and auto-skips when Node is absent.
 - **Telemetry is best-effort**: `TelemetryEmitter.emit` must never raise.
+- **Telemetry is local-first**: the disabled publisher is the default; the HTTP
+  adapter is optional and must not create a dependency on another repository.
 - **Bridge errors** map to `ExternalServiceError` (502), not 500s.
+- **Proof is gate-specific**: do not combine separate Python, root Vitest,
+  frontend Vitest, browser, Docker, or evidence outcomes into an unexecuted total.
 
 ## Commands
 
@@ -45,11 +55,29 @@ python examples/run_demo.py                       # bridge demo
 
 **TypeScript**:
 ```bash
-npm install
+npm ci
 npx tsc --noEmit                                  # typecheck
 npx vitest run                                    # TypeScript simulator suite
 npx tsx examples/run_demo.ts                      # full demo
 ```
+
+**Dashboard**:
+```bash
+cd frontend
+npm ci
+npm run lint
+npm test
+npx tsc --noEmit
+npm run build
+# Opt-in browser gate; installs/uses Chromium
+npm run test:e2e
+```
+
+Finalization evidence: scanner focus 13 passed; Python 118 passed with 9 real-TSX
+integration skips; evidence suite 24 passed at reproducibility hash
+`6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`;
+root Vitest 56 passed; frontend Vitest 36 passed. Docker, the post-port Chromium
+final status, and a later full aggregate are not locally green.
 
 ## Module Directory
 
@@ -63,5 +91,13 @@ npx tsx examples/run_demo.ts                      # full demo
 - `src/bridge.py` — Python↔TS dispatch (`RUNNERS` table).
 - `src/presets.py` — preset store + config validate/import/export.
 - `src/telemetry.py` — best-effort analytics emission.
+- `src/runtime.py` — repository-owned settings, health, history, telemetry, and
+  optional Redis protocol boundaries.
 - `src/db.py` — DB probe, in-memory fallback, `RunHistory`.
 - `src/worker.py` — Celery tasks for batched sweeps.
+
+## Deliberate deferrals
+
+Do not expand finalization into parallel worker-thread/WASM simulation,
+multi-fighter/status-effect combat, an agent economy, hosted experiments, auth,
+mandatory PostgreSQL/Redis/Celery infrastructure, or storefront/licensing work.
