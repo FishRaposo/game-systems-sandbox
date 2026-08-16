@@ -31,6 +31,48 @@ def test_health_endpoint():
             assert "uptime_seconds" in data
 
 
+def test_health_treats_disabled_redis_as_not_required():
+    from fastapi.testclient import TestClient
+
+    from src.main import app
+    from src.runtime import RedisAdapter
+
+    mock_db = MagicMock()
+    with (
+        patch("src.main.db_manager", mock_db),
+        patch(
+            "src.main.redis_manager",
+            RedisAdapter("redis://unreachable.example:6379/0", enabled=False),
+        ),
+        TestClient(app) as client,
+    ):
+        response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "healthy"
+    assert response.json()["dependencies"] == {
+        "database": "online",
+        "redis": "disabled",
+    }
+
+
+def test_health_remains_degraded_when_enabled_redis_is_unreachable():
+    mock_db = MagicMock()
+    enabled_redis = MagicMock()
+    enabled_redis.is_enabled = True
+    enabled_redis.ping.return_value = False
+
+    from src.runtime import check_runtime_health
+
+    result = check_runtime_health(mock_db, enabled_redis, "test-service")
+
+    assert result["status"] == "degraded"
+    assert result["dependencies"] == {
+        "database": "online",
+        "redis": "offline",
+    }
+
+
 def test_worker_health_endpoint(client):
     # Mock the broker inspect so we don't wait on a real (absent) broker.
     from src.worker import celery_app
@@ -120,7 +162,13 @@ def test_config_export(client):
 
 
 def test_config_import_valid(client):
-    config = {"name": "demo", "kind": "combat", "params": {"f1": {}, "f2": {}}}
+    fighter_a = {"name": "A", "hp": 100, "attack": 10}
+    fighter_b = {"name": "B", "hp": 120, "attack": 8}
+    config = {
+        "name": "demo",
+        "kind": "combat",
+        "params": {"f1": fighter_a, "f2": fighter_b},
+    }
     response = client.post("/config/import", json={"config": config})
     assert response.status_code == 200
     assert response.json()["status"] == "valid"
@@ -132,6 +180,29 @@ def test_config_import_invalid(client):
     response = client.post("/config/import", json={"config": config})
     assert response.status_code == 400
     assert response.json()["error"] == "VALIDATION_ERROR"
+
+
+def test_config_and_preset_routes_reject_nested_fighters_rejected_by_simulator_route(
+    client, tmp_path
+):
+    from src.presets import PresetStore
+
+    params = {
+        "f1": {"name": "Broken", "hp": -1, "attack": 10},
+        "f2": {"name": "Valid", "hp": 100, "attack": 10},
+        "iterations": 10,
+    }
+    assert client.post("/simulate/monte-carlo", json=params).status_code == 422
+
+    config = {"name": "broken-fighter", "kind": "monte-carlo", "params": params}
+    with patch("src.main.presets", PresetStore(tmp_path)):
+        imported = client.post("/config/import", json={"config": config})
+        saved = client.post("/presets", json=config)
+
+    assert imported.status_code == 400
+    assert imported.json()["error"] == "VALIDATION_ERROR"
+    assert saved.status_code == 400
+    assert saved.json()["error"] == "VALIDATION_ERROR"
 
 
 def test_cors_wildcard_does_not_allow_credentials(client):

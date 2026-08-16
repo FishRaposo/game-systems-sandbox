@@ -74,9 +74,10 @@ what was built and why, in the order it was built.
 
 ### Later finalization work
 
-- Absorbed the exact server compatibility closure into
-  `src.internal.vendor_core`, with MIT attribution and no sibling/Git-URL runtime
-  dependency.
+- Absorbed the proven server runtime import set into `src.internal.vendor_core`,
+  plus `docparse.py` as an intentional optional transitive capability beyond that
+  import proof, with source comparison, MIT attribution, and no sibling/Git-URL
+  runtime dependency.
 - Delivered the Next.js dashboard with offline demo fallback and separate frontend
   gates.
 - Added canonical offline evidence tooling. The stable reproducibility hash is
@@ -91,10 +92,10 @@ what was built and why, in the order it was built.
 - Historical baseline: `npx tsc --noEmit` → clean; `npx vitest run` → **55 passed**.
 - `npx tsx examples/run_demo.ts` and `python examples/run_demo.py` → exit 0.
 
-The counts above are historical baselines, not current totals. The finalization
-record separately captured 13 focused scanner tests, 118 Python tests with 9 real-TSX
-integration skips, 24 evidence tests, 56 root Vitest tests, and 36 frontend Vitest
-tests. Docker was unavailable, and neither the post-port Chromium run nor a later
+The counts above are historical baselines, not current totals. Final corrective
+verification captured 14 focused release-contract tests, 173 Python tests with the
+real-TSX integrations executed, 25 evidence tests, 56 root Vitest tests, and 39
+frontend Vitest tests. Docker was unavailable, and neither the post-port Chromium run nor a later
 full aggregate returned a final status within the bounded wait.
 
 ## Notable decisions / pitfalls

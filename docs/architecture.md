@@ -14,7 +14,7 @@ The sandbox is a **polyglot, offline-first** service:
    balance comparison, and presets. It uses the API when reachable and deterministic
    browser-local fixtures otherwise.
 
-Everything runs with **no API keys, no external database, broker, or network**. Local SQLite and eager Celery are deterministic defaults; PostgreSQL, Redis workers, and telemetry are explicit opt-ins.
+Everything runs with **no API keys, no external database, broker, or network**. Local SQLite and the offline in-memory task registry are deterministic defaults. Installing the `workers` extra enables the eager Celery path used by CI/local integration or an optional Redis worker; PostgreSQL and telemetry remain explicit opt-ins.
 
 ---
 

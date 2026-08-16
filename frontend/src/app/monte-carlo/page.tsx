@@ -54,7 +54,7 @@ export default function MonteCarloPage() {
   return (
     <SimulatorShell
       title="Monte Carlo Battle"
-      description="Run thousands of full fights between two fighters under one seed and read the aggregate win-rate, draw count, and average fight length."
+      description="Run thousands of full fights between two fighters under one seed and read the aggregate win-rate, draw count, and average fight length. Demo mode executes at most 5,000 fights per request."
       controls={controls}
       results={<Results sim={sim} req={req} />}
       onRun={run}

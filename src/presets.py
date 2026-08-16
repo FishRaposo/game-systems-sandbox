@@ -13,157 +13,16 @@ documents (missing ``kind`` or ``params``) out of the simulators.
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 from typing import Any
 
 from src.errors import NotFoundError, ValidationError
+from src.schemas import PydanticValidationError, validate_simulator_params
 
 VALID_KINDS = {"combat", "monte-carlo", "loot", "xp", "economy", "balance"}
 
 _NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
-_NO_DROP_KEY = "__none__"
-
-
-def _require_finite_json(value: Any) -> None:
-    """Reject non-finite numbers recursively before JSON reaches a runner."""
-    if isinstance(value, float) and not math.isfinite(value):
-        raise ValidationError("Config values must be finite JSON numbers")
-    if isinstance(value, dict):
-        for nested in value.values():
-            _require_finite_json(nested)
-    elif isinstance(value, list):
-        for nested in value:
-            _require_finite_json(nested)
-
-
-def _validate_loot_params(params: dict[str, Any]) -> None:
-    """Guard runner-owned loot constraints that would otherwise fail as a 502."""
-    table = params.get("table")
-    if not isinstance(table, list) or not table:
-        raise ValidationError("Loot config 'table' must be a non-empty array")
-    total_chance = 0.0
-    for item in table:
-        if not isinstance(item, dict):
-            raise ValidationError("Each loot item must be an object")
-        if item.get("id") == _NO_DROP_KEY:
-            raise ValidationError(f'Loot item id "{_NO_DROP_KEY}" is reserved')
-        chance = item.get("chance")
-        if not isinstance(chance, (int, float)) or isinstance(chance, bool):
-            raise ValidationError("Loot item chance must be a number")
-        if not 0.0 <= chance <= 1.0:
-            raise ValidationError("Loot item chance must be between 0 and 1")
-        total_chance += float(chance)
-    if total_chance > 1.0 + 1e-12:
-        raise ValidationError("Loot item chances must sum to at most 1")
-    _validate_bounded_integer(
-        params.get("rolls", 1), "Loot config 'rolls'", 1, 1_000_000
-    )
-
-
-def _validate_bounded_integer(
-    value: Any, label: str, minimum: int, maximum: int
-) -> None:
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise ValidationError(f"{label} must be an integer")
-    if not minimum <= value <= maximum:
-        raise ValidationError(f"{label} must be between {minimum} and {maximum}")
-
-
-def _validate_positive_number(value: Any, label: str) -> None:
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise ValidationError(f"{label} must be a number")
-    if not float(value) > 0:
-        raise ValidationError(f"{label} must be greater than zero")
-
-
-def _validate_non_negative_number(value: Any, label: str) -> None:
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise ValidationError(f"{label} must be a number")
-    if value < 0:
-        raise ValidationError(f"{label} must be non-negative")
-
-
-def _validate_probability(value: Any, label: str) -> None:
-    _validate_non_negative_number(value, label)
-    if value > 1.0:
-        raise ValidationError(f"{label} must be between 0 and 1")
-
-
-def _validate_object(value: Any, label: str) -> None:
-    if not isinstance(value, dict):
-        raise ValidationError(f"{label} must be an object")
-
-
-def _validate_objects(params: dict[str, Any], *names: str) -> None:
-    for name in names:
-        _validate_object(params.get(name), name)
-
-
-def _validate_combat_params(params: dict[str, Any]) -> None:
-    if {"attacker", "defender"} <= params.keys():
-        _validate_objects(params, "attacker", "defender")
-    else:
-        _validate_objects(params, "f1", "f2")
-
-
-def _validate_monte_carlo_params(params: dict[str, Any]) -> None:
-    _validate_objects(params, "f1", "f2")
-    _validate_bounded_integer(
-        params.get("iterations", 1000), "Monte Carlo iterations", 1, 100_000
-    )
-
-
-def _validate_xp_params(params: dict[str, Any]) -> None:
-    _validate_positive_number(params.get("level"), "XP level")
-    for key in ("base", "exponent"):
-        if key in params:
-            _validate_positive_number(params[key], f"XP {key}")
-    if "maxLevel" in params:
-        _validate_bounded_integer(params["maxLevel"], "XP maxLevel", 1, 1000)
-
-
-def _validate_economy_params(params: dict[str, Any]) -> None:
-    economy = params.get("config")
-    if not isinstance(economy, dict):
-        raise ValidationError("Economy config requires a config object")
-    _validate_positive_number(economy.get("players"), "Economy config players")
-    for key in ("startingGold", "goldPerRound", "flatSinkPerRound"):
-        _validate_non_negative_number(economy.get(key), f"Economy config {key}")
-    _validate_probability(economy.get("taxRate"), "Economy config taxRate")
-    if "volatility" in economy:
-        _validate_probability(economy["volatility"], "Economy config volatility")
-    if "goodsSupply" in economy:
-        _validate_positive_number(economy["goodsSupply"], "Economy config goodsSupply")
-    _validate_bounded_integer(params.get("rounds", 50), "Economy rounds", 1, 10_000)
-
-
-def _validate_balance_params(params: dict[str, Any]) -> None:
-    for side_name in ("a", "b"):
-        side = params.get(side_name)
-        if not isinstance(side, dict):
-            raise ValidationError(f"Balance {side_name} must be an object")
-        _validate_objects(side, "f1", "f2")
-    _validate_bounded_integer(
-        params.get("iterations", 1000), "Balance iterations", 1, 100_000
-    )
-
-
-_KIND_VALIDATORS = {
-    "combat": _validate_combat_params,
-    "monte-carlo": _validate_monte_carlo_params,
-    "loot": _validate_loot_params,
-    "xp": _validate_xp_params,
-    "economy": _validate_economy_params,
-    "balance": _validate_balance_params,
-}
-
-
-def _validate_kind_params(kind: str, params: dict[str, Any]) -> None:
-    if "seed" in params:
-        _validate_bounded_integer(params["seed"], "Config 'seed'", -(2**63), 2**63 - 1)
-    _KIND_VALIDATORS[kind](params)
 
 
 class PresetStore:
@@ -250,8 +109,14 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     params = config.get("params")
     if not isinstance(params, dict):
         raise ValidationError("Config 'params' is required and must be an object")
-    _require_finite_json(params)
-    _validate_kind_params(kind, params)
+    try:
+        validate_simulator_params(kind, params)
+    except PydanticValidationError as exc:
+        first_error = exc.errors(include_url=False)[0]
+        location = ".".join(str(part) for part in first_error["loc"])
+        raise ValidationError(
+            f"Invalid {kind} config at {location}: {first_error['msg']}"
+        ) from exc
 
     description = config.get("description", "")
     if not isinstance(description, str):

@@ -17,14 +17,14 @@ import hashlib
 import json
 import time
 from contextlib import asynccontextmanager
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 import uvicorn
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from loguru import logger
-from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
+from pydantic import BaseModel
 
 from src import bridge
 from src.config import AppConfig
@@ -37,6 +37,14 @@ from src.internal.vendor_core.database import DatabaseManager
 from src.internal.vendor_core.logging import RequestLoggingMiddleware, setup_logging
 from src.presets import PresetStore, export_config, import_config
 from src.runtime import RedisAdapter, check_runtime_health
+from src.schemas import (
+    BalanceCompareRequest,
+    CombatRequest,
+    EconomyRequest,
+    LootRequest,
+    MonteCarloRequest,
+    XpRequest,
+)
 from src.telemetry import TelemetryEmitter
 
 config = AppConfig()
@@ -81,91 +89,6 @@ if origins:
     )
 
 start_time = time.time()
-
-
-# --------------------------------------------------------------------------- #
-# Request / response models
-# --------------------------------------------------------------------------- #
-class FighterInput(BaseModel):
-    name: str
-    hp: int = Field(gt=0)
-    attack: int = Field(ge=0)
-    defense: int = 0
-    critRate: FiniteFloat = Field(default=0.0, ge=0.0, le=1.0)
-    dodgeRate: FiniteFloat = Field(default=0.0, ge=0.0, le=1.0)
-
-
-class CombatRequest(BaseModel):
-    attacker: FighterInput
-    defender: FighterInput
-    seed: Optional[int] = None
-
-
-class MonteCarloRequest(BaseModel):
-    f1: FighterInput
-    f2: FighterInput
-    iterations: int = Field(default=1000, gt=0, le=100_000)
-    seed: Optional[int] = None
-
-
-class LootItemInput(BaseModel):
-    id: str
-    chance: FiniteFloat = Field(ge=0.0, le=1.0)
-
-    @field_validator("id")
-    @classmethod
-    def reserved_id_is_not_a_loot_item(cls, value: str) -> str:
-        if value == "__none__":
-            raise ValueError('Loot item id "__none__" is reserved')
-        return value
-
-
-class LootRequest(BaseModel):
-    table: list[LootItemInput]
-    rolls: int = Field(default=1, gt=0, le=1_000_000)
-    seed: Optional[int] = None
-
-    @model_validator(mode="after")
-    def total_probability_is_valid(self) -> "LootRequest":
-        if sum(item.chance for item in self.table) > 1.0 + 1e-12:
-            raise ValueError("Loot item chances must sum to at most 1")
-        return self
-
-
-class XpRequest(BaseModel):
-    level: FiniteFloat = Field(gt=0)
-    base: Optional[FiniteFloat] = Field(default=None, gt=0)
-    exponent: Optional[FiniteFloat] = Field(default=None, gt=0)
-    max_level: Optional[int] = Field(default=None, gt=0, le=1000)
-
-
-class EconomyConfigInput(BaseModel):
-    players: int = Field(gt=0)
-    startingGold: FiniteFloat = Field(ge=0)
-    goldPerRound: FiniteFloat = Field(ge=0)
-    flatSinkPerRound: FiniteFloat = Field(ge=0)
-    taxRate: FiniteFloat = Field(ge=0.0, le=1.0)
-    volatility: FiniteFloat = Field(default=0.0, ge=0.0, le=1.0)
-    goodsSupply: Optional[FiniteFloat] = Field(default=None, gt=0)
-
-
-class EconomyRequest(BaseModel):
-    config: EconomyConfigInput
-    rounds: int = Field(default=50, gt=0, le=10_000)
-    seed: Optional[int] = None
-
-
-class BalanceSideInput(BaseModel):
-    label: str
-    f1: FighterInput
-    f2: FighterInput
-
-
-class BalanceCompareRequest(BaseModel):
-    a: BalanceSideInput
-    b: BalanceSideInput
-    iterations: int = Field(default=1000, gt=0, le=100_000)
-    seed: Optional[int] = None
 
 
 class PresetSaveRequest(BaseModel):

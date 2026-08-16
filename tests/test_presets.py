@@ -109,6 +109,45 @@ def test_import_config_rejects_missing_or_oversized_kind_specific_params(preset)
         import_config(preset)
 
 
+@pytest.mark.parametrize(
+    "preset",
+    [
+        {
+            "name": "negative-fighter-hp",
+            "kind": "monte-carlo",
+            "params": {
+                "f1": {"name": "A", "hp": -1, "attack": 1},
+                "f2": {"name": "B", "hp": 10, "attack": 1},
+                "iterations": 10,
+            },
+        },
+        {
+            "name": "loot-item-without-id",
+            "kind": "loot",
+            "params": {"table": [{"chance": 1.0}], "rolls": 1},
+        },
+        {
+            "name": "balance-side-without-label",
+            "kind": "balance",
+            "params": {
+                "a": {
+                    "f1": {"name": "A", "hp": 10, "attack": 1},
+                    "f2": {"name": "B", "hp": 10, "attack": 1},
+                },
+                "b": {
+                    "f1": {"name": "A", "hp": 10, "attack": 1},
+                    "f2": {"name": "B", "hp": 10, "attack": 1},
+                },
+                "iterations": 10,
+            },
+        },
+    ],
+)
+def test_config_import_uses_the_simulator_request_schema(preset):
+    with pytest.raises(ValidationError):
+        import_config(preset)
+
+
 def test_store_list_and_get(tmp_path):
     store = PresetStore(tmp_path)
     (tmp_path / "p1.json").write_text(

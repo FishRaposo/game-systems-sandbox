@@ -87,5 +87,11 @@ class RedisAdapter:
 def check_runtime_health(
     database: Any, cache: RedisAdapter, service_name: str
 ) -> dict[str, Any]:
-    """Delegate health probing through the local adapter boundary."""
-    return check_health(database, cache, service_name)
+    """Probe required dependencies while reporting disabled Redis separately."""
+    result = check_health(database, cache, service_name)
+    if not cache.is_enabled:
+        result["dependencies"]["redis"] = "disabled"
+        result["status"] = (
+            "healthy" if result["dependencies"]["database"] == "online" else "degraded"
+        )
+    return result

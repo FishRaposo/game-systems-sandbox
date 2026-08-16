@@ -104,7 +104,7 @@ export default function LootPage() {
   return (
     <SimulatorShell
       title="Loot Table"
-      description="Roll a weighted drop table thousands of times and compare the observed empirical rate against each item's intended chance. The __none__ bucket captures the no-drop gap."
+      description="Roll a weighted drop table thousands of times and compare the observed empirical rate against each item's intended chance. The __none__ bucket captures the no-drop gap. Demo mode executes at most 200,000 rolls per request."
       controls={controls}
       results={<Results sim={sim} req={req} />}
       onRun={run}

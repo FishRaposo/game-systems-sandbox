@@ -62,17 +62,35 @@ export interface ApiResult<T> {
   demo: boolean;
 }
 
+class ApiConnectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiConnectionError";
+  }
+}
+
 function isConnectionError(err: unknown): boolean {
-  // fetch() rejects with a TypeError when it can't reach the server. ApiError
-  // (a real HTTP status) should propagate, not trigger the demo fallback.
-  return !(err instanceof ApiError);
+  return err instanceof ApiConnectionError;
+}
+
+async function fetchResponse(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, {
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      ...init,
+    });
+  } catch (err) {
+    // Browser fetch uses TypeError for network/DNS/connection failures. AbortError
+    // and unexpected client exceptions must remain visible to callers.
+    if (err instanceof TypeError) {
+      throw new ApiConnectionError(err.message);
+    }
+    throw err;
+  }
 }
 
 async function httpJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    ...init,
-  });
+  const res = await fetchResponse(path, init);
   if (!res.ok) {
     const body = await res
       .json()
@@ -87,10 +105,7 @@ async function httpJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function httpText(path: string, init?: RequestInit): Promise<string> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    ...init,
-  });
+  const res = await fetchResponse(path, init);
   if (!res.ok) {
     const body = await res.text().catch(() => res.statusText);
     throw new ApiError(body || `API error: ${res.status}`, res.status);

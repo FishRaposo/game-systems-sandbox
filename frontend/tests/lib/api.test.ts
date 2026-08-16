@@ -60,4 +60,39 @@ describe("apiClient demo fallback", () => {
       apiClient.monteCarlo({ ...defaultMonteCarlo, iterations: 0 })
     ).rejects.toBeInstanceOf(ApiError);
   });
+
+  it("surfaces malformed JSON from a successful response", async () => {
+    const malformed = new SyntaxError("Unexpected token in JSON");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => {
+          throw malformed;
+        },
+      } as unknown as Response)
+    );
+
+    await expect(
+      apiClient.monteCarlo({ ...defaultMonteCarlo, iterations: 100 })
+    ).rejects.toBe(malformed);
+  });
+
+  it("surfaces unexpected client errors instead of switching to demo data", async () => {
+    const unexpected = new Error("unexpected client failure");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(unexpected));
+
+    await expect(
+      apiClient.monteCarlo({ ...defaultMonteCarlo, iterations: 100 })
+    ).rejects.toBe(unexpected);
+  });
+
+  it("surfaces aborted requests instead of switching to demo data", async () => {
+    const aborted = new DOMException("The operation was aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(aborted));
+
+    await expect(
+      apiClient.monteCarlo({ ...defaultMonteCarlo, iterations: 100 })
+    ).rejects.toBe(aborted);
+  });
 });

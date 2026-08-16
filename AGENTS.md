@@ -5,7 +5,8 @@
 A hybrid RPG mechanics simulator and balancing developer utility. The simulation
 math lives in **TypeScript** (`src/simulators/`); a **Python FastAPI** service
 bridges to it, adds presets, config import/export, a local telemetry-publisher
-protocol, optional persistence, and eager/optional Celery execution. A shipped
+protocol, optional persistence, a default offline task registry, and optional
+Celery execution through the `workers` extra. A shipped
 **Next.js** dashboard uses the API when available and deterministic local demo data
 otherwise. The default path is offline: no keys, external DB, broker, or network.
 
@@ -73,10 +74,10 @@ npm run build
 npm run test:e2e
 ```
 
-Finalization evidence: scanner focus 13 passed; Python 118 passed with 9 real-TSX
-integration skips; evidence suite 24 passed at reproducibility hash
+Final corrective verification: release-contract focus 14 passed; Python 173 passed
+with the real-TSX integration cases executed; evidence suite 25 passed at reproducibility hash
 `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`;
-root Vitest 56 passed; frontend Vitest 36 passed. Docker, the post-port Chromium
+root Vitest 56 passed; frontend Vitest 39 passed. Docker, the post-port Chromium
 final status, and a later full aggregate are not locally green.
 
 ## Module Directory
@@ -93,6 +94,8 @@ final status, and a later full aggregate are not locally green.
 - `src/telemetry.py` — best-effort analytics emission.
 - `src/runtime.py` — repository-owned settings, health, history, telemetry, and
   optional Redis protocol boundaries.
+- `src/schemas.py` — shared Pydantic request contracts used by simulator routes,
+  presets, and config import/export.
 - `src/db.py` — DB probe, in-memory fallback, `RunHistory`.
 - `src/worker.py` — Celery tasks for batched sweeps.
 

@@ -32,6 +32,7 @@ describe("simulator pages (demo mode, no backend)", () => {
   it("Monte Carlo renders aggregate win stats", async () => {
     render(<MonteCarloPage />);
     expect(screen.getByText("Monte Carlo Battle")).toBeInTheDocument();
+    expect(screen.getByText(/demo mode executes at most 5,000 fights/i)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Win rate (decided fights)")).toBeInTheDocument();
     });
@@ -41,6 +42,7 @@ describe("simulator pages (demo mode, no backend)", () => {
   it("Loot renders the drop-rate chart and raw counts", async () => {
     render(<LootPage />);
     expect(screen.getByText("Loot Table")).toBeInTheDocument();
+    expect(screen.getByText(/demo mode executes at most 200,000 rolls/i)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Observed vs. intended drop rate")).toBeInTheDocument();
     });

@@ -16,7 +16,10 @@ tomllib = importlib.import_module("tomllib" if sys.version_info >= (3, 11) else 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PROVENANCE_FILES = {"THIRD_PARTY_NOTICES.md"}
-SCANNER_FIXTURE_FILE = "tests/test_self_containment.py"
+SCANNER_FIXTURE_FILES = {
+    "tests/test_release_contracts.py",
+    "tests/test_self_containment.py",
+}
 # Markers remove only deliberate regression literals; the rest of this file is scanned.
 SCANNER_FIXTURE_MARKER = "scanner-fixture"
 VENDOR_PACKAGE = "src/internal/vendor_core"
@@ -268,7 +271,7 @@ def _is_operational_text(path: Path) -> bool:
 
 def _without_explicit_test_fixtures(relative: str, contents: str) -> str:
     """Remove only marked literals that prove the scanner rejects forbidden forms."""
-    if relative != SCANNER_FIXTURE_FILE:
+    if relative not in SCANNER_FIXTURE_FILES:
         return contents
     return "\n".join(
         line for line in contents.splitlines() if SCANNER_FIXTURE_MARKER not in line

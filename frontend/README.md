@@ -9,7 +9,7 @@ Built with **Next.js 14 (App Router) · React 18 · TypeScript · Tailwind ·
 lucide-react · recharts**. Tested with **Vitest + @testing-library/react** and
 **Playwright**.
 
-Finalization evidence captured **36 passing Vitest tests**, lint, TypeScript, and a
+Final corrective verification captured **39 passing Vitest tests**, lint, TypeScript, and a
 production build with 11 static routes. The post-isolated-port Chromium run reached
 the smoke specs but did not return a final status within the bounded wait, so local
 browser smoke is not claimed green. Docker was unavailable locally.
@@ -49,8 +49,16 @@ and uses it as a fallback:
   shows a visible **"Demo mode"** badge.
 - **Real HTTP errors are surfaced, not masked.** A genuine `4xx`/`5xx` response
   (e.g. a `422` validation error) renders a proper error state with the status.
+- **Malformed responses, aborts, and client errors are surfaced.** Demo fallback
+  is reserved for a `fetch()` connection failure, not successful responses that
+  contain invalid JSON or unexpected application exceptions.
 - **Writes in demo mode show a "demo — not persisted" notice** (e.g. saving a
   preset while offline).
+
+To keep browser-local work responsive, demo mode executes at most **5,000 Monte
+Carlo fights** and **200,000 loot rolls** per request. The result shows the number
+actually executed. The live API keeps its documented 100,000-fight and
+1,000,000-roll validation limits.
 
 Because demo data is computed from your actual inputs, sliders and forms move the
 charts even with no server. To see it: just `npm run dev` without starting the

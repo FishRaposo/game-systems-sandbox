@@ -132,26 +132,43 @@ def test_two_offline_runs_have_identical_reproducibility_hashes(tmp_path: Path) 
     assert (first / "report.json").read_bytes() == (second / "report.json").read_bytes()
 
 
-def test_contrasting_celery_environment_values_do_not_change_evidence_hash(
+def test_hostile_ambient_environment_cannot_change_offline_evidence_hash(
     tmp_path: Path,
 ) -> None:
-    script = (
-        "from pathlib import Path\n"
-        "import os\n"
-        "from scripts import portfolio_demo, verify_portfolio_evidence\n"
-        f"output = Path({str(tmp_path)!r}) / 'bundle-'\n"
-        "eager = os.environ['CELERY_TASK_ALWAYS_EAGER']\n"
-        "bundle = portfolio_demo.generate_bundle(output / eager)\n"
-        "print(verify_portfolio_evidence.verify_bundle(bundle))\n"
-    )
-    hashes = []
-    for eager_value in ("false", "true"):
+    hashes: list[str] = []
+    for label, tsx_command in (
+        ("invalid-tsx", "definitely-missing-tsx-command"),
+        ("missing-tsx", None),
+    ):
+        script = (
+            "from pathlib import Path\n"
+            "from scripts import portfolio_demo, verify_portfolio_evidence\n"
+            f"output = Path({str(tmp_path)!r}) / {label!r}\n"
+            "for run in ('first', 'second'):\n"
+            "    bundle = portfolio_demo.generate_bundle(output / run)\n"
+            "    print(verify_portfolio_evidence.verify_bundle(bundle))\n"
+        )
         environment = {
             **os.environ,
-            "CELERY_TASK_ALWAYS_EAGER": eager_value,
-            "CELERY_TASK_EAGER_PROPAGATES": eager_value,
+            "SIM_TIMEOUT_SECONDS": "1",
+            "DATABASE_URL": "postgresql+psycopg://hostile:hostile@127.0.0.1:1/hostile",
+            "PRESETS_DIR": str(tmp_path / "hostile-presets"),
+            "REDIS_ENABLED": "true",
+            "REDIS_URL": "redis://127.0.0.1:1/15",
+            "TELEMETRY_ENABLED": "true",
+            "TELEMETRY_ENDPOINT": "http://127.0.0.1:1",
+            "CELERY_TASK_ALWAYS_EAGER": "false",
+            "CELERY_TASK_EAGER_PROPAGATES": "false",
             "CELERY_BROKER_URL": "redis://untrusted.example:6379/0",
+            "CELERY_RESULT_BACKEND": "redis://untrusted.example:6379/1",
+            "OPENAI_API_KEY": "hostile-openai-key",
+            "ANTHROPIC_API_KEY": "hostile-anthropic-key",
+            "GITHUB_TOKEN": "hostile-github-token",
         }
+        if tsx_command is None:
+            environment.pop("TSX_COMMAND", None)
+        else:
+            environment["TSX_COMMAND"] = tsx_command
         result = subprocess.run(
             [sys.executable, "-c", script],
             cwd=Path(__file__).parents[1],
@@ -159,10 +176,18 @@ def test_contrasting_celery_environment_values_do_not_change_evidence_hash(
             check=True,
             capture_output=True,
             text=True,
+            timeout=90,
         )
-        hashes.append(result.stdout.splitlines()[-1])
+        hashes.extend(
+            line
+            for line in result.stdout.splitlines()
+            if len(line) == 64 and set(line) <= set("0123456789abcdef")
+        )
 
-    assert hashes[0] == hashes[1]
+    assert (
+        hashes
+        == ["6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe"] * 4
+    )
 
 
 def _rewrite_self_consistent_bundle(

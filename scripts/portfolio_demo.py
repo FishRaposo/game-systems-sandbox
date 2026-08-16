@@ -33,12 +33,21 @@ FRONTEND_CONTRACT_FIXTURE = (
 )
 REQUIRED_FILES = ("manifest.json", "report.json", "report.md", "checksums.sha256")
 OFFLINE_EVIDENCE_ENV = {
+    "TSX_COMMAND": "",
+    "SIM_TIMEOUT_SECONDS": "30",
+    "DATABASE_URL": "sqlite:///:memory:",
+    "PRESETS_DIR": str(PROJECT_ROOT / "configs"),
     "CELERY_BROKER_URL": "memory://",
     "CELERY_RESULT_BACKEND": "cache+memory://",
     "CELERY_TASK_ALWAYS_EAGER": "true",
     "CELERY_TASK_EAGER_PROPAGATES": "true",
     "REDIS_ENABLED": "false",
+    "REDIS_URL": "redis://127.0.0.1:6379/0",
     "TELEMETRY_ENABLED": "false",
+    "TELEMETRY_ENDPOINT": "http://127.0.0.1:8000",
+    "OPENAI_API_KEY": "",
+    "ANTHROPIC_API_KEY": "",
+    "GITHUB_TOKEN": "",
 }
 SENSITIVE_KEY_PARTS = (
     "authorization",

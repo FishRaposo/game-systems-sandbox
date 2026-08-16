@@ -20,7 +20,8 @@ def test_release_scanner_rejects_secrets_and_external_install_paths(
     secret.write_text("AWS_ACCESS_KEY_ID=AKIAABCDEFGHIJKLMNOP\n", encoding="utf-8")
     forbidden = tmp_path / "requirements.txt"
     forbidden.write_text(
-        "retired-core @ git+https://example.invalid/core.git\n", encoding="utf-8"
+        "retired-core @ git+https://example.invalid/core.git\n",  # scanner-fixture
+        encoding="utf-8",
     )
 
     findings = check_release_contracts.scan_files([secret, forbidden])
@@ -32,12 +33,12 @@ def test_release_scanner_rejects_secrets_and_external_install_paths(
 @pytest.mark.parametrize(
     "declaration",
     [
-        "dependency @ git+https://example.invalid/repo.git",
-        "dependency @ git+ssh://git@example.invalid/repo.git",
-        "git://example.invalid/repo.git",
-        "git@example.invalid:owner/repo.git",
-        "https://example.invalid/owner/repo.git",
-        "-e ../sibling-package",
+        "dependency @ git+https://example.invalid/repo.git",  # scanner-fixture
+        "dependency @ git+ssh://git@example.invalid/repo.git",  # scanner-fixture
+        "git://example.invalid/repo.git",  # scanner-fixture
+        "git@example.invalid:owner/repo.git",  # scanner-fixture
+        "https://example.invalid/owner/repo.git",  # scanner-fixture
+        "-e ../sibling-package",  # scanner-fixture
     ],
 )
 def test_release_scanner_rejects_all_external_dependency_declarations(
@@ -131,3 +132,18 @@ def test_playwright_uses_an_isolated_dashboard_port() -> None:
 
     assert 'baseURL: "http://127.0.0.1:3100"' in config
     assert 'command: "npm run dev -- --hostname 127.0.0.1 --port 3100"' in config
+
+
+def test_public_setup_and_provenance_copy_match_the_release_contracts() -> None:
+    root_package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+
+    assert root_package["engines"]["node"] == ">=20 <21"
+    assert "Node.js >=20 <21" in readme
+    assert "Node.js 18+" not in readme
+    assert "offline in-memory task registry" in readme
+    assert "offline in-memory task registry" in architecture
+    assert "docparse.py" in notices
+    assert "beyond the proven runtime import set" in " ".join(notices.split())

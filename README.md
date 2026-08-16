@@ -18,7 +18,7 @@ Game balance is an empirical problem. You can't reason from first principles abo
 
 The secondary goal is demonstrating a realistic **polyglot bridge**: the simulation math lives in TypeScript (unit-tested with Vitest, runnable in a browser or Node), and the HTTP interface lives in Python/FastAPI (consistent with the rest of the portfolio). A single source of truth for the game logic, exposed two ways.
 
-Everything runs **offline-first**: no API keys, external database, broker, or network are required. Local SQLite and eager Celery are the defaults; PostgreSQL, Redis workers, and telemetry are explicit opt-ins.
+Everything runs **offline-first**: no API keys, external database, broker, or network are required. Local SQLite and the offline in-memory task registry are the defaults; the `workers` extra provides eager Celery for CI/local integration and optional Redis-backed workers, while PostgreSQL and telemetry are explicit opt-ins.
 
 ## What It Demonstrates
 
@@ -86,7 +86,7 @@ telemetry, and no credentials or network.
 | API | Python 3.10+, FastAPI, Pydantic v2 |
 | Runtime support | Vendored `src/internal/vendor_core` modules (config, logging, errors, health, DB, redis, clients, tasks, testing) |
 | Persistence | SQLAlchemy + SQLite default, PostgreSQL optional, Alembic migrations |
-| Background work | Celery eager by default; Redis worker optional |
+| Background work | Offline in-memory task registry by default; `workers` extra adds eager Celery or an optional Redis worker |
 | Telemetry | Local best-effort publisher protocol; disabled default; optional HTTP `/events` adapter |
 | Tests | Vitest (TS), Pytest + pytest-asyncio (Python) |
 | Dashboard | Next.js 14 + React + Recharts; offline demo fallback |
@@ -113,6 +113,7 @@ game-systems-sandbox/
 │   ├── models.py              # SQLAlchemy run-history model
 │   ├── worker.py              # Celery tasks (batched sims)
 │   ├── runtime.py             # Local protocols and optional-runtime boundaries
+│   ├── schemas.py             # Shared API/config simulator request schemas
 │   ├── config.py              # AppConfig over the vendored runtime
 │   └── errors.py              # Error re-exports
 ├── frontend/                  # Next.js developer dashboard + offline demo data
@@ -147,7 +148,7 @@ cd .. && docker compose --profile integration up -d postgres redis
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+ and npm
+- Node.js >=20 <21 and npm
 - Docker + Docker Compose *(optional — only for persistence/workers)*
 
 ## Demo
@@ -234,12 +235,11 @@ make verify-browser
 Executed finalization evidence is intentionally reported per gate, not as one
 uncaptured aggregate:
 
-- Task 1 scanner focus: **13 passed**.
-- Task 2 full Python suite: **118 passed, 9 skipped**; the skips are the real-`tsx`
-  integration cases when a local runner is unavailable.
-- Task 3 evidence suite: **24 passed**; canonical reproducibility hash
+- Release-contract focus: **14 passed**.
+- Full Python suite: **173 passed**; the real-`tsx` integration cases executed.
+- Evidence suite: **25 passed**; canonical reproducibility hash
   `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
-- Root Vitest: **56 passed**. Dashboard Vitest: **36 passed**.
+- Root Vitest: **56 passed**. Dashboard Vitest: **39 passed**.
 
 The Python suite mocks the `tsx` subprocess for fast API/bridge tests and keeps the
 real subprocess integration cases explicit. Golden tests pin XP thresholds, seeded
@@ -252,6 +252,7 @@ none of those gates is represented as locally green.
 
 - **Bridge via subprocess** — `bridge.py` spawns a `tsx` process per call (~1s with the local binary, ~2.5s via `npx`). Fine for a sandbox/demo; a persistent Node worker or WASM build would be faster in production.
 - **Single-threaded Monte Carlo** — N iterations run synchronously in one TS process. Worker threads or WASM would enable parallelism.
+- **Bounded browser demo work** — when the API is unreachable, the dashboard's local approximation executes at most 5,000 Monte Carlo fights and 200,000 loot rolls per request to stay responsive. Live API limits remain 100,000 fights and 1,000,000 rolls.
 - **Economy model is intentionally simple** — quantity-theory price index, no agent-level behavior, no goods production curve. It illustrates sink/source balance, not a full market sim.
 - **Telemetry is fire-and-forget** — events are best-effort and not retried beyond one attempt; delivery is not guaranteed.
 - **Developer utility, not a hosted product** — authentication, multi-tenant hosted
