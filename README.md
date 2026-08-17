@@ -238,7 +238,7 @@ uncaptured aggregate:
 - Release-contract focus: **14 passed**.
 - Full Python suite: **173 passed**; the real-`tsx` integration cases executed.
 - Evidence suite: **25 passed**; canonical reproducibility hash
-  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+  `c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932`.
 - Root Vitest: **56 passed**. Dashboard Vitest: **39 passed**.
 
 The Python suite mocks the `tsx` subprocess for fast API/bridge tests and keeps the

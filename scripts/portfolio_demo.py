@@ -88,12 +88,21 @@ def sha256_hex(content: bytes) -> str:
 
 @contextmanager
 def _offline_evidence_environment():
-    """Temporarily force the evidence process onto its credential-free mode."""
+    """Temporarily force the evidence process onto its credential-free mode.
+
+    Celery is masked alongside the credential-free environment so the bundle
+    records the default offline task registry whether or not the optional
+    ``workers`` extra happens to be installed on the generating machine.
+    """
     original = {key: os.environ.get(key) for key in OFFLINE_EVIDENCE_ENV}
     os.environ.update(OFFLINE_EVIDENCE_ENV)
+    masked = {name: sys.modules.pop(name, None) for name in ("celery",)}
+    sys.modules["celery"] = None  # type: ignore[assignment]  # import blocker
     try:
         yield
     finally:
+        sys.modules.pop("celery", None)
+        sys.modules.update({k: v for k, v in masked.items() if v is not None})
         for key, value in original.items():
             if value is None:
                 os.environ.pop(key, None)

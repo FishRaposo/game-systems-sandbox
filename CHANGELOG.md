@@ -22,7 +22,7 @@
 - Recorded gate-specific evidence: 14 focused release-contract tests; 173 Python
   tests with the real-TSX integrations executed; 25 evidence tests; 56 root Vitest tests; 39 frontend
   Vitest tests; reproducibility hash
-  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+  `c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932`.
 - Kept Docker, post-port Chromium final status, and a later full aggregate run
   explicitly unclaimed where local final statuses were unavailable.
 

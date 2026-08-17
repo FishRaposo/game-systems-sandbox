@@ -120,7 +120,7 @@ bridge and records API, preset, history, telemetry-disabled, eager-worker, and s
 frontend-contract evidence. `scripts/verify_portfolio_evidence.py` verifies canonical
 JSON/Markdown bytes and checksums without third-party dependencies. The stable
 reproducibility hash is
-`6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+`c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932`.
 
 The vendored compatibility runtime is package-private under
 `src.internal.vendor_core`; its source commit and local import-safe patches are

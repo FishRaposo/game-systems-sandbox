@@ -186,7 +186,7 @@ def test_hostile_ambient_environment_cannot_change_offline_evidence_hash(
 
     assert (
         hashes
-        == ["6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe"] * 4
+        == ["c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932"] * 4
     )
 
 

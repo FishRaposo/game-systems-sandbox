@@ -29,7 +29,7 @@ test("preset library is explorable offline", async ({ page }) => {
 
 test("can navigate between simulators", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Economy" }).click();
+  await page.getByRole("link", { name: "Economy", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Virtual Economy" })).toBeVisible();
   await expect(page.getByText("Price index over time")).toBeVisible();
 });

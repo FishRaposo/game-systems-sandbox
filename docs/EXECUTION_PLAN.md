@@ -81,7 +81,7 @@ what was built and why, in the order it was built.
 - Delivered the Next.js dashboard with offline demo fallback and separate frontend
   gates.
 - Added canonical offline evidence tooling. The stable reproducibility hash is
-  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`.
+  `c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932`.
 - Replaced external analytics coupling with a local telemetry protocol and optional
   best-effort HTTP adapter.
 

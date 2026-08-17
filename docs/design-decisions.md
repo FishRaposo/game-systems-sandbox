@@ -72,5 +72,5 @@ Design choices and trade-offs behind the sandbox.
   different prerequisites. One combined number or CI configuration would overstate
   what actually ran locally.
 - **Trade-off**: The receipt is more verbose. It truthfully preserves the stable hash
-  `6f9a43251b336bd861b7b64246dd3bdfa11f56e7ddf34cdfd28aad2135b14dbe`
+  `c64e62c994476ffc2402fa4405f08239bbbcff8a18f7a3228b9c4b1436d4e932`
   while keeping Docker, browser-final-status, and aggregate blockers explicit.
