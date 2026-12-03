@@ -142,17 +142,17 @@ game-systems-sandbox/
 No database, keys, or network are required for tests or the demo — only Node.js (for the simulators) and Python.
 
 ```bash
-# 1. Root TypeScript dependencies
+## 1. Root TypeScript dependencies
 npm ci
 
-# 2. Python environment + project
+## 2. Python environment + project
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 
-# 3. Dashboard dependencies
+## 3. Dashboard dependencies
 cd frontend && npm ci
 
-# 4. (optional) PostgreSQL + Redis integration services
+## 4. (optional) PostgreSQL + Redis integration services
 cd .. && docker compose --profile integration up -d postgres redis
 ```
 
@@ -165,10 +165,10 @@ cd .. && docker compose --profile integration up -d postgres redis
 ## Demo
 
 ```bash
-# TypeScript: runs every simulator deterministically (seed 42)
+## TypeScript: runs every simulator deterministically (seed 42)
 npx tsx examples/run_demo.ts        # or: npm run demo
 
-# Python: drives the simulators through the bridge
+## Python: drives the simulators through the bridge
 python examples/run_demo.py
 ```
 
@@ -178,7 +178,7 @@ The TS demo prints combat rounds, a 1000-roll loot distribution, the XP curve, a
 
 ```bash
 make dev                  # uvicorn src.main:app on :8000
-# then, e.g.:
+## then, e.g.:
 curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '{"level":10}'
 ```
 
@@ -226,20 +226,20 @@ curl -X POST localhost:8000/simulate/xp -H 'content-type: application/json' -d '
 ## Tests
 
 ```bash
-# Root TypeScript
+## Root TypeScript
 npm ci && npm run typecheck && npm test && npm run build
 
-# Dashboard (no backend required for unit tests)
+## Dashboard (no backend required for unit tests)
 cd frontend && npm ci && npm run lint && npm test && npx tsc --noEmit && npm run build
 
-# Python — API, bridge, config, telemetry, DB fallback, worker, packaging,
-# release contracts, and evidence contracts
+## Python — API, bridge, config, telemetry, DB fallback, worker, packaging,
+## release contracts, and evidence contracts
 .venv/Scripts/python -m pytest -q
 
-# Reproducibility, package, migration, and release-contract gates
+## Reproducibility, package, migration, and release-contract gates
 make verify
 
-# Opt-in browser smoke: downloads Chromium when it is not already available
+## Opt-in browser smoke: downloads Chromium when it is not already available
 make verify-browser
 ```
 
