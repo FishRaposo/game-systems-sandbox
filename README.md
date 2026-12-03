@@ -299,3 +299,6 @@ See [docs/roadmap.md](docs/roadmap.md) for detail.
 ## License
 
 MIT
+---
+
+Built by [Vinícius Raposo](https://fishraposo.github.io) — more work, and contact for fixed-price engagements.
