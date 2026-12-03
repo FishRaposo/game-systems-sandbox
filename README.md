@@ -1,6 +1,17 @@
-Monte Carlo battle/balance analysis as a developer utility — balance your RPG combat with simulation.
-
 # Game Systems Sandbox
+
+**Monte Carlo battle analysis as a developer utility — balance your game by measurement.**
+
+Balance arguments are opinions until someone runs ten thousand fights. This sandbox simulates matchups, reports win rates and time-to-kill distributions, and compares two rule sets side by side.
+
+## What you get
+
+- Monte Carlo runs with configurable sample counts
+- Win rate, TTK distribution and variance per matchup
+- Compare two balance revisions in one report
+
+---
+Monte Carlo battle/balance analysis as a developer utility — balance your RPG combat with simulation.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178c6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)
